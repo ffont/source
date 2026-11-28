@@ -127,6 +127,7 @@
 #define ACTION_SET_SOUND_MUTED "/set_sound_muted"  // soundUUID;muted (0/1)
 #define ACTION_SET_BPM "/set_bpm"  // bpm (Float): global tempo, used when there is no external tempo (Ableton Link or the plugin host)
 #define ACTION_REAPPLY_LAYOUT "/reapply_layout"
+#define ACTION_SET_NOTE_LAYOUT_TYPE "/set_note_layout_type"  // noteLayoutType: the layout used by "recompute layout" and new sounds (doesn't change the current mapping)
 #define ACTION_CLEAR_ALL_SOUNDS "/clear_all_sounds"
 #define ACTION_ADD_NEW_SOUNDS_FROM_QUERY "/add_sounds_from_query"
 #define ACTION_REPLACE_EXISTING_SOUNDS_FROM_QUERY "/replace_sounds_from_query"

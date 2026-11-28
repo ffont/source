@@ -451,7 +451,7 @@ static juce::String getDisplayNameForParameter (const juce::String& name)
 {
     static const std::map<juce::String, juce::String> names {
         { "launchMode", "Launch mode" }, { "startPosition", "Start" }, { "endPosition", "End" },
-        { "loopStartPosition", "Loop start" }, { "loopEndPosition", "Loop end" }, { "loopXFadeNSamples", "Loop x-fade" },
+        { "loopStartPosition", "Loop start" }, { "loopEndPosition", "Loop end" }, { "loopXFadeNSamples", "X-fade" },
         { "reverse", "Reverse" }, { "noteMappingMode", "Note mapping" }, { "numSlices", "Num slices" },
         { "playheadPosition", "Playhead" }, { "freezePlayheadSpeed", "Freeze speed" }, { "filterCutoff", "Cutoff" },
         { "filterRessonance", "Resonance" }, { "filterKeyboardTracking", "KB tracking" }, { "filterAttack", "Attack" },
@@ -507,10 +507,26 @@ ParameterControl::ParameterControl (const SoundParameterInfo& infoToUse, std::fu
         const juce::String name (info.name);
         if (name == "filterCutoff" || name == "freezePlayheadSpeed" || name == "loopXFadeNSamples")
             range.setSkewForCentre (name == "filterCutoff" ? 1000.0 : (name == "loopXFadeNSamples" ? 2000.0 : 300.0));
-        else if (name == "attack" || name == "decay" || name == "release" || name == "filterAttack" || name == "filterDecay" || name == "filterRelease")
-            range.setSkewForCentre (0.15);
         slider->setNormalisableRange (range);
         slider->setNumDecimalPlacesToDisplay (info.isInt ? 0 : (info.maxValue - info.minValue > 50.0f ? 1 : 2));
+        if (isEnvelopeTimeParameter (name))
+            SourceControls::setEnvelopeTimeRange (*slider, info.maxValue);
+        if (name == "filterCutoff")
+        {
+            slider->textFromValueFunction = [] (double hz) { return hz < 1000.0 ? juce::String (juce::roundToInt (hz)) + " Hz" : juce::String (hz / 1000.0, 2) + " kHz"; };
+            slider->valueFromTextFunction = [] (const juce::String& text)
+            {
+                const auto trimmed = text.trim().toLowerCase();
+                return trimmed.getDoubleValue() * (trimmed.endsWith ("khz") || trimmed.endsWith ("k") ? 1000.0 : 1.0);
+            };
+            slider->updateText();
+        }
+        if (isKnobParameter (name))
+        {
+            knob = true;
+            SourceControls::makeKnob (*slider);
+            label.setJustificationType (juce::Justification::centred);
+        }
         slider->setDoubleClickReturnValue (true, info.defaultValue);
         slider->onValueChange = [this] { onChange (info, (float) slider->getValue()); };
         addAndMakeVisible (*slider);
@@ -533,10 +549,30 @@ bool ParameterControl::isBeingEdited() const
     return (slider != nullptr && slider->isMouseButtonDown()) || (comboBox != nullptr && comboBox->isPopupActive());
 }
 
+bool ParameterControl::isKnobParameter (const juce::String& name)
+{
+    return isEnvelopeTimeParameter (name) || name == "sustain" || name == "filterSustain"
+        || name == "filterCutoff" || name == "filterRessonance" || name == "filterKeyboardTracking"
+        || name == "pitch" || name == "pitchShift" || name == "pitchBendRangeUp" || name == "pitchBendRangeDown";
+}
+
+bool ParameterControl::isEnvelopeTimeParameter (const juce::String& name)
+{
+    return name == "attack" || name == "decay" || name == "release" || name == "filterAttack" || name == "filterDecay" || name == "filterRelease";
+}
+
 void ParameterControl::resized()
 {
     auto b = getLocalBounds();
-    label.setBounds (b.removeFromLeft (96));
+    if (knob)
+    {
+        // Name above the knob, value below it
+        label.setBounds (b.removeFromTop (15));
+        slider->setBounds (b);
+        return;
+    }
+    const int textWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (label.getFont(), label.getText())) + 12;
+    label.setBounds (b.removeFromLeft (compactLabel ? textWidth : juce::jmin (96, juce::roundToInt ((float) getWidth() * 0.45f))));
     if (slider != nullptr)        slider->setBounds (b);
     else if (comboBox != nullptr) comboBox->setBounds (b.withSizeKeepingCentre (b.getWidth(), 20));
     else if (toggle != nullptr)   toggle->setBounds (b.removeFromLeft (30));
@@ -557,9 +593,7 @@ static juce::String getMpeSourceDisplayName (const juce::String& name)
 
 juce::Colour ModulatorScope::getVoiceColour (int voiceIndex)
 {
-    // Distinct hues per voice (golden ratio steps), starting at the accent colour
-    const float hue = std::fmod (SourceColours::accent.getHue() + 0.618034f * (float) voiceIndex, 1.0f);
-    return juce::Colour::fromHSV (hue, 0.6f, 0.95f, 1.0f);
+    return SourceColours::voiceColour (voiceIndex);
 }
 
 void ModulatorScope::setRange (float newMinRange, float newMaxRange)
@@ -760,9 +794,23 @@ ModulatorsComponent::LabelledSlider::LabelledSlider (const juce::String& name)
     addAndMakeVisible (slider);
 }
 
+void ModulatorsComponent::LabelledSlider::setKnob()
+{
+    knob = true;
+    SourceControls::makeKnob (slider, 52);
+    label.setJustificationType (juce::Justification::centred);
+    resized();
+}
+
 void ModulatorsComponent::LabelledSlider::resized()
 {
     auto b = getLocalBounds();
+    if (knob)
+    {
+        label.setBounds (b.removeFromTop (14));
+        slider.setBounds (b);
+        return;
+    }
     const int labelWidth = label.getText().length() > 4 ? 44 : (label.getText().length() > 1 ? 36 : 16);
     label.setBounds (b.removeFromLeft (labelWidth));
     slider.setBounds (b);
@@ -903,19 +951,29 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
     else if (type == SourceHelpers::ModulatorType::adsr)
     {
         const double maxTime = SourceHelpers::maxModulatorEnvelopeTime;
-        setUp (attack, 0.0, maxTime, 0.01, SourceDefaults::modAttack, "Attack time (seconds)");
-        setUp (decay, 0.0, maxTime, 0.01, SourceDefaults::modDecay, "Decay time (seconds)");
+        setUp (attack, 0.0, maxTime, 0.01, SourceDefaults::modAttack, "Attack time");
+        setUp (decay, 0.0, maxTime, 0.01, SourceDefaults::modDecay, "Decay time");
         setUp (sustain, 0.0, 1.0, 0.01, SourceDefaults::modSustain, "Sustain level (0..1)");
-        setUp (release, 0.0, maxTime, 0.01, SourceDefaults::modRelease, "Release time (seconds)");
+        setUp (release, 0.0, maxTime, 0.01, SourceDefaults::modRelease, "Release time");
+        for (auto* s : { &attack, &decay, &sustain, &release })
+            s->setKnob();
         for (auto* s : { &attack, &decay, &release })
-            s->slider.setSkewFactorFromMidPoint (1.0);
+            SourceControls::setEnvelopeTimeRange (s->slider, maxTime);
     }
 
     target.onChange = [this, &owner] { owner.sendModulator (*this); };
     removeButton.onClick = [this, &owner] { owner.actions.send (ACTION_REMOVE_MODULATOR, { owner.currentSoundUUID, uuid }); };
     addAndMakeVisible (removeButton);
-    scope.setTooltip ("Output of the modulator (one line per voice playing the sound); dashed lines are min and max");
-    addAndMakeVisible (scope);
+    if (type == SourceHelpers::ModulatorType::adsr)
+    {
+        // The envelope (0..1, mapped to min..max) with a dot for each note being played
+        addAndMakeVisible (envelopeGraph);
+    }
+    else
+    {
+        scope.setTooltip ("Output of the modulator (one line per voice playing the sound); dashed lines are min and max");
+        addAndMakeVisible (scope);
+    }
 }
 
 bool ModulatorsComponent::ModulatorRow::isBeingEdited() const
@@ -1003,27 +1061,41 @@ bool ModulatorsComponent::MappingRow::isBeingEdited() const
 
 void ModulatorsComponent::MappingRow::resized()
 {
-    // Two lines: type, target, source or CC number | min, max (and curve). Information on the right.
+    // Two lines: type, MPE source and target or target and CC number | min, max (and curve). Information on the right.
     auto b = getLocalBounds().reduced (6, 4);
-    scope.setBounds (b.removeFromRight (juce::jlimit (140, 260, b.getWidth() / 3)));
-    b.removeFromRight (8);
-    auto line1 = b.removeFromTop (b.getHeight() / 2);
-    auto line2 = b;
+    scope.setBounds (removeScopeArea (b));
+    const bool threeLines = isMpe && isStackedAt (getWidth());
+    auto line1 = b.removeFromTop (b.getHeight() / (threeLines ? 3 : 2));
+    auto line2 = b.removeFromTop (threeLines ? b.getHeight() / 2 : b.getHeight());
+    auto line3 = b;
     auto centred = [] (juce::Rectangle<int> r, int height) { return r.withSizeKeepingCentre (r.getWidth(), height); };
     removeButton.setBounds (line1.removeFromRight (22).withSizeKeepingCentre (22, 20));
     typeLabel.setBounds (line1.removeFromLeft (typeLabelWidth));
-    target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() / 2)), 22));
-    line1.removeFromLeft (6);
     if (isMpe)
     {
-        source.setBounds (centred (line1.removeFromLeft (juce::jmin (120, line1.getWidth() - 6)), 22));
-        const int width = line2.getWidth() / 3;
-        minRange.setBounds (centred (line2.removeFromLeft (width), 22));
-        maxRange.setBounds (centred (line2.removeFromLeft (width), 22));
-        curve.setBounds (centred (line2, 22));
+        // The expression first, then the parameter it sets
+        source.setBounds (centred (line1.removeFromLeft (juce::jmin (110, line1.getWidth() / 3)), 22));
+        line1.removeFromLeft (6);
+        target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() - 6)), 22));
+        if (threeLines)
+        {
+            const int halfWidth = line2.getWidth() / 2;
+            minRange.setBounds (centred (line2.removeFromLeft (halfWidth), 22));
+            maxRange.setBounds (centred (line2, 22));
+            curve.setBounds (centred (line3.removeFromLeft (halfWidth), 22));
+        }
+        else
+        {
+            const int width = line2.getWidth() / 3;
+            minRange.setBounds (centred (line2.removeFromLeft (width), 22));
+            maxRange.setBounds (centred (line2.removeFromLeft (width), 22));
+            curve.setBounds (centred (line2, 22));
+        }
     }
     else
     {
+        target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() / 2)), 22));
+        line1.removeFromLeft (6);
         ccNumber.setBounds (centred (line1.removeFromLeft (juce::jmin (130, line1.getWidth() - 6)), 24));
         const int halfWidth = line2.getWidth() / 2;
         minRange.setBounds (centred (line2.removeFromLeft (halfWidth), 22));
@@ -1037,9 +1109,11 @@ void ModulatorsComponent::ModulatorRow::resized()
 {
     // Three lines: type, target (and waveform) | min, max | rate or A, D, S, R. The oscilloscope on the right.
     auto b = getLocalBounds().reduced (6, 4);
-    scope.setBounds (b.removeFromRight (juce::jlimit (140, 260, b.getWidth() / 3)));
-    b.removeFromRight (8);
-    const int lineHeight = type == SourceHelpers::ModulatorType::steps ? 28 : b.getHeight() / (isSourceType() ? 2 : 3);
+    const auto scopeBounds = removeScopeArea (b);
+    scope.setBounds (scopeBounds);
+    envelopeGraph.setBounds (scopeBounds);
+    const bool adsrType = type == SourceHelpers::ModulatorType::adsr;
+    const int lineHeight = (type == SourceHelpers::ModulatorType::steps || adsrType) ? 28 : b.getHeight() / (isSourceType() ? 2 : 3);
     auto line1 = b.removeFromTop (lineHeight);
     auto line2 = b.removeFromTop (lineHeight);
     auto line3 = type == SourceHelpers::ModulatorType::steps ? b.removeFromTop (lineHeight) : b;
@@ -1082,10 +1156,10 @@ void ModulatorsComponent::ModulatorRow::resized()
     }
     else if (type == SourceHelpers::ModulatorType::adsr)
     {
-        const int width = line3.getWidth() / 4;
-        for (auto* s : { &attack, &decay, &sustain })
-            s->setBounds (centred (line3.removeFromLeft (width), 22));
-        release.setBounds (centred (line3, 22));
+        // A row of knobs
+        const int width = juce::jmin (76, line3.getWidth() / 4);
+        for (auto* s : { &attack, &decay, &sustain, &release })
+            s->setBounds (line3.removeFromLeft (width));
     }
 }
 
@@ -1244,6 +1318,10 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         const float minRange = state.getProperty (SourceIDs::minRange, SourceDefaults::modulatorMinRange);
         const float maxRange = state.getProperty (SourceIDs::maxRange, SourceDefaults::modulatorMaxRange);
         row->scope.setRange (minRange, maxRange);
+        row->envelopeGraph.setValues ((float) state.getProperty (SourceIDs::modAttack, SourceDefaults::modAttack),
+                                      (float) state.getProperty (SourceIDs::modDecay, SourceDefaults::modDecay),
+                                      (float) state.getProperty (SourceIDs::modSustain, SourceDefaults::modSustain),
+                                      (float) state.getProperty (SourceIDs::modRelease, SourceDefaults::modRelease));
         if (row->isBeingEdited())
             return;
         row->target.setSelectedItemIndex (juce::jmax (0, parameterNames.indexOf (state.getProperty (SourceIDs::parameterName).toString())), juce::dontSendNotification);
@@ -1326,8 +1404,16 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
     }
 
     std::map<int, uint32_t> newReadCounts;
+    std::vector<std::vector<EnvelopeGraphComponent::Dot>> envelopeDots (modulatorRows.size());
     sampler.forEachVoicePlayingSound (currentSoundUUID, [&] (int voiceIndex, const SourceSamplerVoice& voice)
     {
+        // ADSR modulators: a dot for each note at its position in the envelope
+        const auto envelopes = voice.getPublishedEnvelopes();
+        for (size_t m = 0; m < modulatorRows.size() && m < (size_t) SourceSound::maxModulators; ++m)
+            if (modulatorRows[m]->type == SourceHelpers::ModulatorType::adsr)
+                envelopeDots[m].push_back ({ SourceColours::voiceColour (voiceIndex), envelopes.noteSeconds, envelopes.modulatorReleaseSeconds,
+                                             voice.getPublishedModulatorEnvelope ((int) m) });
+
         // MPE mappings: the value of each note (sampled at the UI rate, expressions change slowly)
         const uint32_t voiceNoteCounter = voice.getModulatorNoteCounter();
         const int numMpeValues = voice.getPublishedNumMpeValues();
@@ -1354,6 +1440,9 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
         }
     });
     lastReadCounts = std::move (newReadCounts);  // Voices that stopped playing the sound are forgotten
+    for (size_t m = 0; m < modulatorRows.size(); ++m)
+        if (modulatorRows[m]->type == SourceHelpers::ModulatorType::adsr)
+            modulatorRows[m]->envelopeGraph.setDots (std::move (envelopeDots[m]));
     for (auto* row : modulatorRows)
         row->scope.advanceTime (now);
     for (auto* row : mpeRows)
@@ -1362,12 +1451,20 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
         row->scope.advanceTime (now);
 }
 
-int ModulatorsComponent::getIdealHeight() const
+static int getNumAddButtonRows (int width, int numButtons)
 {
-    int height = 28 + 30;
+    // Buttons of at least 90 px (or one row if they all fit)
+    const int perRow = juce::jlimit (1, numButtons, (width + 6) / 96);
+    return (numButtons + perRow - 1) / perRow;
+}
+
+int ModulatorsComponent::getIdealHeight (int width)
+{
+    int height = 28 + 8;
     for (auto* row : rows)
-        height += row->getPreferredHeight() + 4;
-    return height;
+        height += row->getPreferredHeight (width) + 4;
+    const int numButtons = (int) getAddButtons().size();
+    return height + getNumAddButtonRows (width, numButtons) * 26;
 }
 
 void ModulatorsComponent::paint (juce::Graphics& g)
@@ -1380,7 +1477,7 @@ void ModulatorsComponent::paint (juce::Graphics& g)
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
     g.drawText (rows.isEmpty() ? "LFOs, envelopes, steps, MPE and MIDI CC mappings that modulate the sound's parameters"
                                : "LFO/ADSR/steps output = min..max, added to the parameter (normalised); 0 = no modulation",
-                header.withTrimmedLeft (90), juce::Justification::centredLeft);
+                header.withTrimmedLeft (90).withTrimmedRight (50), juce::Justification::centredLeft, true);
     g.drawText (juce::String (rows.size()) + " / " + juce::String (SourceSound::maxModulationsPerSound), header, juce::Justification::centredRight);
 }
 
@@ -1390,16 +1487,19 @@ void ModulatorsComponent::resized()
     b.removeFromTop (28);
     for (auto* row : rows)
     {
-        row->setBounds (b.removeFromTop (row->getPreferredHeight()));
+        row->setBounds (b.removeFromTop (row->getPreferredHeight (getWidth())));
         b.removeFromTop (4);
     }
-    auto buttons = b.removeFromTop (22);
+    b.removeFromTop (4);
+    // The add buttons, in as many rows as needed
     const auto addButtons = getAddButtons();
-    const int width = juce::jmin (100, (buttons.getWidth() - 6 * ((int) addButtons.size() - 1)) / (int) addButtons.size());
-    for (auto* button : addButtons)
+    const int numRows = getNumAddButtonRows (b.getWidth(), (int) addButtons.size());
+    const int perRow = ((int) addButtons.size() + numRows - 1) / numRows;
+    const int width = juce::jmin (110, (b.getWidth() - 6 * (perRow - 1)) / perRow);
+    for (size_t i = 0; i < addButtons.size(); ++i)
     {
-        button->setBounds (buttons.removeFromLeft (width));
-        buttons.removeFromLeft (6);
+        const int rowIndex = (int) i / perRow, column = (int) i % perRow;
+        addButtons[i]->setBounds (b.getX() + column * (width + 6), b.getY() + rowIndex * 26, width, 22);
     }
 }
 
@@ -1413,13 +1513,23 @@ namespace
     const std::vector<std::pair<juce::String, juce::StringArray>>& getParameterGroups()
     {
         static const std::vector<std::pair<juce::String, juce::StringArray>> groups {
-            { "Playback",   { "launchMode", "startPosition", "endPosition", "loopStartPosition", "loopEndPosition", "loopXFadeNSamples", "reverse", "playheadPosition", "freezePlayheadSpeed" } },
-            { "Mapping",    { "noteMappingMode", "numSlices", "midiChannel" } },
-            { "Pitch",      { "pitch", "pitchBendRangeUp", "pitchBendRangeDown", "pitchShift", "timeStretch" } },
-            { "Amplitude",  { "gain", "pan", "attack", "decay", "sustain", "release", "velSensitivity" } },
-            { "Filter",     { "filterCutoff", "filterRessonance", "filterKeyboardTracking", "filterAttack", "filterDecay", "filterSustain", "filterRelease", "filterADSR2CutoffAmt" } },
+            { "Playback",  { "launchMode", "reverse", "startPosition", "endPosition", "loopStartPosition", "loopEndPosition", "loopXFadeNSamples",
+                             "playheadPosition", "freezePlayheadSpeed", "noteMappingMode", "numSlices" } },
+            { "Pitch",     { "pitch", "pitchShift", "pitchBendRangeUp", "pitchBendRangeDown", "timeStretch" } },
+            { "Filter",    { "filterCutoff", "filterRessonance", "filterKeyboardTracking", "filterAttack", "filterDecay", "filterSustain", "filterRelease", "filterADSR2CutoffAmt" } },
+            { "Amplitude", { "gain", "pan", "attack", "decay", "sustain", "release", "velSensitivity" } },
         };
         return groups;
+    }
+
+    /** Controls shown side by side in one row: the first one and the fraction of the row it takes. */
+    const std::map<juce::String, std::pair<juce::String, float>>& getControlPairs()
+    {
+        static const std::map<juce::String, std::pair<juce::String, float>> pairs {
+            { "launchMode", { "reverse", 0.68f } },
+            { "noteMappingMode", { "numSlices", 0.5f } },
+        };
+        return pairs;
     }
 
     bool isWaveformMarkerParameter (const juce::String& name)
@@ -1529,6 +1639,18 @@ SoundEditorComponent::SoundEditorComponent (SourceSampler& s, SourceActionSender
         }
         groups.push_back (std::move (group));
     }
+    // The MIDI channel is shown next to the title, the x-fade below the waveform (in the Playback group for all sounds)
+    if (auto* info = findSoundParameterInfo ("midiChannel"))
+    {
+        midiChannelControl = parameterControls.add (new ParameterControl (*info, [this] (const SoundParameterInfo& i, float v) { parameterChanged (i, v); }));
+        midiChannelControl->setCompactLabel (true);
+        addAndMakeVisible (midiChannelControl);
+        grouped.add ("midiChannel");
+    }
+    for (auto* control : parameterControls)
+        if (juce::String (control->getInfo().name) == "loopXFadeNSamples")
+            xFadeControl = control;
+
     Group other;
     other.name = "Other";
     for (const auto& info : getSoundParametersInfo())
@@ -1620,8 +1742,26 @@ void SoundEditorComponent::updateFromState()
             control->setVisible (allSounds);
             layoutChanged = true;
         }
+    // X-fade: below the waveform (only in loop mode, the only one that crossfades), or in the Playback group for all sounds
+    if (xFadeControl != nullptr)
+    {
+        auto reference = allSounds ? sampler.state.getChildWithName (SourceIDs::PRESET).getChildWithName (SourceIDs::SOUND) : soundState;
+        const int mode = reference.isValid() ? (int) reference.getProperty (SourceIDs::launchMode, 0) : 0;
+        juce::Component* parent = allSounds ? &parametersContent : static_cast<juce::Component*> (this);
+        const bool visible = allSounds || mode == LAUNCH_MODE_LOOP;
+        if (xFadeControl->getParentComponent() != parent || xFadeControl->isVisible() != visible)
+        {
+            parent->addChildComponent (xFadeControl);
+            xFadeControl->setVisible (visible);
+            xFadeControl->setCompactLabel (! allSounds);
+            layoutChanged = true;
+        }
+    }
     if (layoutChanged)
+    {
+        resized();
         layoutParameters();
+    }
 
     if (allSounds)
     {
@@ -1665,7 +1805,7 @@ void SoundEditorComponent::updateFromState()
         const bool fromFreesound = (bool) firstSample.getProperty (SourceIDs::soundFromFreesound, false) && (int) firstSample.getProperty (SourceIDs::soundId, -1) > 0;
         const bool findingSimilar = soundState.getProperty (SourceIDs::findingSimilar, false);
         similarButton.setEnabled (fromFreesound && ! findingSimilar && ! (bool) soundState.getProperty (SourceIDs::willBeDeleted, false));
-        similarButton.setButtonText (findingSimilar ? "Finding a similar sound..." : "Replace with similar");
+        similarButton.setTooltip (findingSimilar ? "Finding a similar sound..." : "Replace the sound with a similar one from Freesound (keeping its settings)");
     }
     if (! rootNoteSlider.isMouseButtonDown())
         rootNoteSlider.setValue ((int) firstSample.getProperty (SourceIDs::midiRootNote, SourceDefaults::midiRootNote), juce::dontSendNotification);
@@ -1726,8 +1866,50 @@ void SoundEditorComponent::updateFromState()
     }
 
     modulators.updateFromState (soundUUID, soundState, sampler.state.getProperty (SourceIDs::mpeEnabled, false));
-    if (modulators.getIdealHeight() != modulators.getHeight())
+    if (modulators.getIdealHeight (modulators.getWidth()) != modulators.getHeight())
         layoutParameters();
+}
+
+void SoundEditorComponent::updateModulatorScopes()
+{
+    if (modulators.isVisible())
+        modulators.updateScopes (sampler);
+    updateLiveGraphs();
+}
+
+void SoundEditorComponent::updateLiveGraphs()
+{
+    std::vector<EnvelopeGraphComponent::Dot> amplitudeDots, filterDots;
+    std::vector<FilterGraphComponent::Spectrum> spectra;
+    std::map<int, std::vector<float>> newSmoothedSpectra;
+    static_assert (SourceSamplerVoice::analysisBufferSize >= 2 * SpectrumAnalyser::windowSize, "The FFT must only read the safe half of the voices' analysis buffer");
+
+    if (soundUUID.isNotEmpty())  // Nothing for "All sounds"
+    {
+        sampler.forEachVoicePlayingSound (soundUUID, [&] (int voiceIndex, const SourceSamplerVoice& voice)
+        {
+            const auto colour = SourceColours::voiceColour (voiceIndex);
+            const auto envelopes = voice.getPublishedEnvelopes();
+            amplitudeDots.push_back ({ colour, envelopes.noteSeconds, envelopes.envelopeReleaseSeconds, envelopes.amplitude });
+            filterDots.push_back ({ colour, envelopes.noteSeconds, envelopes.envelopeReleaseSeconds, envelopes.filter });
+
+            // Spectrum of the last samples before the filter
+            const uint32_t count = voice.getAnalysisWriteCount();
+            std::vector<float> levels;
+            spectrumAnalyser.compute ([&] (int i) { return voice.getAnalysisSample (count - (uint32_t) SpectrumAnalyser::windowSize + (uint32_t) i); }, levels);
+            // Levels fall slowly so that the spectrum doesn't flicker
+            auto previous = smoothedSpectra.find (voiceIndex);
+            if (previous != smoothedSpectra.end() && previous->second.size() == levels.size())
+                for (size_t b = 0; b < levels.size(); ++b)
+                    levels[b] = juce::jmax (levels[b], previous->second[b] - 3.0f);
+            spectra.push_back ({ colour, levels, voice.getPublishedSampleRate() });
+            newSmoothedSpectra[voiceIndex] = std::move (levels);
+        });
+    }
+    smoothedSpectra = std::move (newSmoothedSpectra);  // Voices that stopped playing the sound are forgotten
+    amplitudeEnvelopeGraph.setDots (std::move (amplitudeDots));
+    filterEnvelopeGraph.setDots (std::move (filterDots));
+    filterGraph.setSpectra (std::move (spectra));
 }
 
 void SoundEditorComponent::updateGraphs (const juce::ValueTree& soundState)
@@ -1753,7 +1935,13 @@ void SoundEditorComponent::paint (juce::Graphics& g)
 void SoundEditorComponent::resized()
 {
     auto b = getLocalBounds().reduced (10);
-    titleLabel.setBounds (b.removeFromTop (24));
+    auto titleRow = b.removeFromTop (24);
+    if (midiChannelControl != nullptr)
+    {
+        midiChannelControl->setBounds (titleRow.removeFromRight (juce::jmin (210, titleRow.getWidth() / 3)).withSizeKeepingCentre (juce::jmin (210, titleRow.getWidth() / 3), 22));
+        titleRow.removeFromRight (8);
+    }
+    titleLabel.setBounds (titleRow);
     detailsLabel.setBounds (b.removeFromTop (18));
     b.removeFromTop (6);
     if (soundUUID.isNotEmpty())
@@ -1763,11 +1951,14 @@ void SoundEditorComponent::resized()
         auto rootRow = b.removeFromTop (22);
         rootNoteLabel.setBounds (rootRow.removeFromLeft (96));
         rootNoteSlider.setBounds (rootRow.removeFromLeft (130));
-        similarButton.setBounds (rootRow.removeFromRight (juce::jmin (rootRow.getWidth(), 170)));
+        similarButton.setBounds (rootRow.removeFromRight (28));
+        rootRow.removeFromRight (10);
+        if (xFadeControl != nullptr && xFadeControl->getParentComponent() == this)
+            xFadeControl->setBounds (rootRow.removeFromRight (juce::jmin (260, rootRow.getWidth() / 2)));
         rootRow.removeFromLeft (12);
         addSliceButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 84)));
         rootRow.removeFromLeft (4);
-        slicesFromOnsetsButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 150)));
+        slicesFromOnsetsButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 180)));
         b.removeFromTop (6);
     }
     parametersViewport.setBounds (b);
@@ -1776,12 +1967,14 @@ void SoundEditorComponent::resized()
 
 void SoundEditorComponent::layoutParameters()
 {
-    // Groups are laid out in columns (as many as fit), each control is a row
+    // Two columns: the parameter groups (one below the other, each control a row and consecutive knobs a row of
+    // knobs) and the modulators. Narrow panels have one column, with the modulators below the parameters.
     const int width = parametersViewport.getWidth() - parametersViewport.getScrollBarThickness() - 4;
-    const int minColumnWidth = 300;
-    const int numColumns = juce::jmax (1, width / minColumnWidth);
-    const int columnWidth = width / numColumns;
+    const bool twoColumns = width >= 2 * minColumnWidth;
+    const int columnWidth = twoColumns ? width / 2 : width;
+    const int numColumns = 1;
     const int rowHeight = 24;
+    const int knobRowHeight = 76;
     const int headerHeight = 22;
 
     std::vector<int> columnHeights ((size_t) numColumns, 0);
@@ -1793,14 +1986,45 @@ void SoundEditorComponent::layoutParameters()
         int y = columnHeights[column];
         group.header->setBounds (x, y, columnWidth - 10, headerHeight);
         y += headerHeight;
-        for (auto* control : group.controls)
+        for (size_t c = 0; c < group.controls.size(); ++c)
         {
-            if (! control->isVisible())
+            auto* control = group.controls[c];
+            if (! control->isVisible() || control->getParentComponent() != &parametersContent)
                 continue;
             if (auto it = group.graphsBefore.find (control->getInfo().name); it != group.graphsBefore.end())
             {
                 it->second.first->setBounds (x, y + 2, columnWidth - 12, it->second.second);
                 y += it->second.second + 6;
+            }
+            if (control->isKnob())
+            {
+                // Consecutive knobs go in a row (cells of a quarter of the column, so that all knobs have the same size)
+                const int cellWidth = juce::jmax (1, (columnWidth - 12) / 4);
+                // (a control with a graph above it starts a new row; rows with fewer knobs are centred)
+                auto startsRow = [&group] (ParameterControl* other) { return group.graphsBefore.count (other->getInfo().name) > 0; };
+                size_t end = c;
+                while (end < group.controls.size() && group.controls[end]->isKnob() && (end == c || (end - c < 4 && ! startsRow (group.controls[end]))))
+                    ++end;
+                const int numInRow = (int) (end - c);
+                const int rowX = x + ((columnWidth - 12) - numInRow * cellWidth) / 2;
+                for (int k = 0; k < numInRow; ++k)
+                    group.controls[c + (size_t) k]->setBounds (rowX + k * cellWidth, y, cellWidth, knobRowHeight);
+                c = end;
+                --c;  // The for loop moves to the control after the row
+                y += knobRowHeight + 4;
+                continue;
+            }
+            // Two controls side by side
+            const auto& pairs = getControlPairs();
+            if (auto pair = pairs.find (control->getInfo().name); pair != pairs.end() && c + 1 < group.controls.size()
+                && juce::String (group.controls[c + 1]->getInfo().name) == pair->second.first && group.controls[c + 1]->isVisible())
+            {
+                const int firstWidth = juce::roundToInt ((float) (columnWidth - 12) * pair->second.second);
+                control->setBounds (x, y, firstWidth - 6, rowHeight);
+                group.controls[c + 1]->setBounds (x + firstWidth, y, columnWidth - 12 - firstWidth, rowHeight);
+                ++c;
+                y += rowHeight;
+                continue;
             }
             control->setBounds (x, y, columnWidth - 12, rowHeight);
             y += rowHeight;
@@ -1810,8 +2034,17 @@ void SoundEditorComponent::layoutParameters()
     int contentHeight = *std::max_element (columnHeights.begin(), columnHeights.end());
     if (modulators.isVisible())
     {
-        modulators.setBounds (0, contentHeight, width - 12, modulators.getIdealHeight());
-        contentHeight += modulators.getIdealHeight() + 6;
+        if (twoColumns)
+        {
+            const int modulatorsWidth = width - columnWidth - 16;
+            modulators.setBounds (columnWidth + 4, 0, modulatorsWidth, modulators.getIdealHeight (modulatorsWidth));
+            contentHeight = juce::jmax (contentHeight, modulators.getHeight() + 6);
+        }
+        else
+        {
+            modulators.setBounds (0, contentHeight, width - 12, modulators.getIdealHeight (width - 12));
+            contentHeight += modulators.getHeight() + 6;
+        }
     }
     parametersContent.setSize (width, contentHeight + 10);
 }

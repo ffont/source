@@ -205,12 +205,16 @@ else()
         Source/UI/SoundMapComponent.cpp)
     # Title and logo images shown in the header of the native UI
     # (named differently from the legacy Source/BinaryData.h, which would otherwise be found first)
+    set(SOURCE_UI_IMAGES Resources/source_title.png Resources/rita_aurora_hens.png)
+    # Freesound logo in the search cards (optional: the UI shows the word "freesound" without it)
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/freesound_logo.png)
+        list(APPEND SOURCE_UI_IMAGES Resources/freesound_logo.png)
+        target_compile_definitions(SourceSampler PRIVATE SOURCE_HAS_FREESOUND_LOGO=1)
+    endif()
     juce_add_binary_data(SourceSamplerBinaryData
         HEADER_NAME SourceUIBinaryData.h
         NAMESPACE SourceUIBinaryData
-        SOURCES
-            Resources/source_title.png
-            Resources/rita_aurora_hens.png)
+        SOURCES ${SOURCE_UI_IMAGES})
     target_link_libraries(SourceSampler PRIVATE SourceSamplerBinaryData)
     target_compile_definitions(SourceSampler PRIVATE
         SOURCE_WEB_UI=0

@@ -141,6 +141,83 @@ public:
             expectEquals (TestUtils::rms (afterRelease), 0.0f);
         }
 
+        beginTest ("Voices publish their envelopes and the signal before the filter (for the UI)");
+        {
+            Fixture f;
+            auto* sound = f.addSound (f.sineFile, 60);
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+            sound->setParameterByNameInt (SourceIDs::launchMode, LAUNCH_MODE_GATE);
+            sound->setParameterByNameFloat (SourceIDs::attack, 0.0f, false);
+            sound->setParameterByNameFloat (SourceIDs::release, 0.5f, false);
+            f.render (noteOn (60), 8);
+            SourceSamplerVoice* voice = nullptr;
+            for (int i = 0; i < f.synth.getNumVoices(); ++i)
+                if (f.synth.getVoice (i)->isVoiceActive())
+                    voice = static_cast<SourceSamplerVoice*> (f.synth.getVoice (i));
+            expect (voice != nullptr);
+            if (voice != nullptr)
+            {
+                auto envelopes = voice->getPublishedEnvelopes();
+                expectWithinAbsoluteError (envelopes.noteSeconds, (float) (8 * blockSize / sampleRate), 1.0e-4f);
+                expectEquals (envelopes.envelopeReleaseSeconds, -1.0f);
+                expectWithinAbsoluteError (envelopes.amplitude, 1.0f, 1.0e-3f);
+                expect ((int) voice->getAnalysisWriteCount() >= 8 * blockSize);
+                // The analysis buffer has the (sine) signal before the filter
+                float peak = 0.0f;
+                const auto count = voice->getAnalysisWriteCount();
+                for (uint32_t k = 1; k <= 256; ++k)
+                    peak = juce::jmax (peak, std::abs (voice->getAnalysisSample (count - k)));
+                expectGreaterThan (peak, 0.1f);
+
+                f.render (noteOff (60), 4);
+                envelopes = voice->getPublishedEnvelopes();
+                expectWithinAbsoluteError (envelopes.envelopeReleaseSeconds, (float) (8 * blockSize / sampleRate), 1.0e-4f);
+                expectWithinAbsoluteError (envelopes.modulatorReleaseSeconds, envelopes.envelopeReleaseSeconds, 1.0e-6f);
+                expectLessThan (envelopes.amplitude, 1.0f);
+                expectGreaterThan (envelopes.amplitude, 0.0f);
+            }
+        }
+
+        beginTest ("Release fades out from the current level also with sustain 0");
+        {
+            Fixture f;
+            auto* sound = f.addSound (f.sineFile, 60);
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+            sound->setParameterByNameInt (SourceIDs::launchMode, LAUNCH_MODE_GATE);
+            sound->setParameterByNameFloat (SourceIDs::attack, 0.0f, false);
+            sound->setParameterByNameFloat (SourceIDs::decay, 2.0f, false);
+            sound->setParameterByNameFloat (SourceIDs::sustain, 0.0f, false);
+            sound->setParameterByNameFloat (SourceIDs::release, 0.5f, false);
+            const float held = TestUtils::rms (f.render (noteOn (60), 8));
+            // 4 blocks (46 ms) into a 0.5 s release the level must still be high (it used to stop at once with sustain 0)
+            const float released = TestUtils::rms (f.render (noteOff (60), 4));
+            expectGreaterThan (released, held * 0.7f);
+            expectGreaterThan (TestUtils::rms (f.render ({}, 4)), 0.0f);
+        }
+
+        beginTest ("The filter envelope keeps its timing when the sound is rendered in chunks (modulators)");
+        {
+            for (bool withModulator : { false, true })
+            {
+                Fixture f;
+                auto* sound = f.addSound (f.sineFile, 60);
+                expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+                sound->setParameterByNameInt (SourceIDs::launchMode, LAUNCH_MODE_GATE);
+                sound->setParameterByNameFloat (SourceIDs::filterAttack, 1.0f, false);
+                if (withModulator)
+                    sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_LFO, "gain", 0.0f, 0.0f, SourceHelpers::lfoTriangle, 1.0f, 0.1f, 0.2f, 0.3f, 0.4f);
+                f.render (noteOn (60), 43);  // ~0.5 s
+                SourceSamplerVoice* voice = nullptr;
+                for (int i = 0; i < f.synth.getNumVoices(); ++i)
+                    if (f.synth.getVoice (i)->isVoiceActive())
+                        voice = static_cast<SourceSamplerVoice*> (f.synth.getVoice (i));
+                expect (voice != nullptr);
+                if (voice != nullptr)
+                    expectWithinAbsoluteError (voice->getPublishedEnvelopes().filter, (float) (43 * blockSize / sampleRate), 0.02f,
+                                               withModulator ? "With a modulator" : "Without modulators");
+            }
+        }
+
         beginTest ("Trigger mode keeps playing after note off");
         {
             Fixture f;

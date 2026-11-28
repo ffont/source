@@ -32,10 +32,14 @@ public:
     bool isAnimating() const { return animation != nullptr; }
     static constexpr double animationDurationMs = 2500.0;
     void setSelectedIndex (int index);
+    /** Sounds selected to be added to the preset together (drawn with an accent ring). */
+    void setMultiSelection (std::set<int> indices);
     void setHighlightedIds (std::set<int> ids);  // e.g. sounds already in the preset
     void resetView();
 
     std::function<void (int index)> onSoundClicked;
+    /** Cmd/Shift+click or long press on a sound: add it to (or remove it from) the multiple selection. */
+    std::function<void (int index)> onSoundToggled;
     /** Called when a sound should be auditioned: hovering it with Cmd pressed (desktop) or dragging a finger over it
         (touch screens, where the map is moved with two fingers). */
     std::function<void (int index)> onSoundAuditioned;
@@ -67,6 +71,8 @@ private:
 
     std::shared_ptr<const std::vector<FreesoundSearchResult>> results;
     int selectedIndex = -1, hoverIndex = -1;
+    std::set<int> multiSelection;
+    static constexpr int longPressMs = 500;
     std::set<int> highlightedIds;
     juce::TextButton stopAllButton { "Stop all sounds" };
     std::shared_ptr<const MapAnimationFrames> animation;

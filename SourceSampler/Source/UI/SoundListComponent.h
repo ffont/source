@@ -62,6 +62,8 @@ public:
     const std::vector<SoundListItem>& getItems() const { return items; }
 
     std::function<void (const juce::String& selectedUUID)> onSelectionChanged;
+    /** "Show layout" was toggled (shows the sounds mapped to each key above the keyboard). */
+    std::function<void (bool show)> onShowLayoutChanged;
 
     void resized() override;
     void paint (juce::Graphics& g) override;
@@ -79,6 +81,9 @@ private:
     std::map<juce::String, int> activeVoices;
     juce::ListBox listBox { "Sounds", this };
     juce::TextButton clearAllButton { "Clear all sounds" };
+    juce::TextButton showLayoutButton { "Show layout" }, recomputeLayoutButton { "Recompute layout" };
+    juce::Label layoutWarningLabel;
+    int noteLayoutType = 0;
     juce::Label emptyLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoundListComponent)

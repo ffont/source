@@ -1016,6 +1016,9 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
         numVoices = juce::jlimit(1, (int)SourceSamplerSynthesiser::maxNumVoices, parameters[0].getIntValue());
         sampler.setSamplerVoices(numVoices);
     }
+    else if (actionName == ACTION_SET_NOTE_LAYOUT_TYPE){
+        noteLayoutType = juce::jlimit(0, 2, parameters[0].getIntValue());
+    }
     else if (actionName == ACTION_REAPPLY_LAYOUT){
         int newNoteLayout = parameters[0].getIntValue();
         reapplyNoteLayout(newNoteLayout);

@@ -164,6 +164,34 @@ namespace SourceHelpers
         return std::abs (1.2 * h2 * a);
     }
 
+    inline bool sameAdsrParameters (const juce::ADSR::Parameters& a, const juce::ADSR::Parameters& b)
+    {
+        return a.attack == b.attack && a.decay == b.decay && a.sustain == b.sustain && a.release == b.release;
+    }
+
+    /** Envelope times (seconds, 0..maxSeconds) as a position (0..1) of their controls and back: exponential, so that
+        short times have more resolution (with curve 6 and 20 s: 0.25 -> 0.17 s, 0.5 -> 0.95 s, 0.75 -> 4.4 s). */
+    constexpr double envelopeTimeControlCurve = 6.0;
+    inline double envelopeTimeFromProportion (double proportion, double maxSeconds)
+    {
+        return maxSeconds * (std::exp (envelopeTimeControlCurve * juce::jlimit (0.0, 1.0, proportion)) - 1.0) / (std::exp (envelopeTimeControlCurve) - 1.0);
+    }
+    inline double envelopeTimeToProportion (double seconds, double maxSeconds)
+    {
+        return juce::jlimit (0.0, 1.0, std::log1p (juce::jlimit (0.0, maxSeconds, seconds) / maxSeconds * (std::exp (envelopeTimeControlCurve) - 1.0)) / envelopeTimeControlCurve);
+    }
+
+    /** Time of the envelope graphs' horizontal axis at which a playing note is drawn. The graphs draw the attack and
+        decay, then the sustain for holdTime and then the release: a held note moves along attack and decay and then
+        through the sustain part (staying at its end), and a released note moves along the release part. */
+    inline float envelopeGraphTime (float noteSeconds, float releaseSeconds, float attack, float decay, float release, float holdTime)
+    {
+        const float sustainStart = attack + decay;
+        if (releaseSeconds < 0.0f)
+            return noteSeconds <= sustainStart ? noteSeconds : sustainStart + juce::jmin (noteSeconds - sustainStart, holdTime);
+        return sustainStart + holdTime + juce::jlimit (0.0f, release, noteSeconds - releaseSeconds);
+    }
+
     /** Level (0..1) of an ADSR envelope (linear segments, like juce::ADSR) at a time (seconds) after note on, for a
         note released at releaseTime (seconds after note on). */
     inline float adsrLevelAt (float time, float attack, float decay, float sustain, float release, float releaseTime)
@@ -437,6 +465,58 @@ namespace SourceHelpers
         return layout;
     }
 
+    /** Problems of the note mapping of a preset (sounds that can't be played, notes with no sound). */
+    struct NoteMappingCheck
+    {
+        int numSoundsWithoutNotes = 0;
+        int numNotesWithoutSound = 0;  // Unmapped notes between the lowest and the highest mapped note
+        bool hasProblems() const { return numSoundsWithoutNotes > 0 || numNotesWithoutSound > 0; }
+        juce::String getDescription() const
+        {
+            juce::StringArray parts;
+            if (numSoundsWithoutNotes > 0)
+                parts.add (juce::String (numSoundsWithoutNotes) + (numSoundsWithoutNotes == 1 ? " sound has" : " sounds have") + " no notes");
+            if (numNotesWithoutSound > 0)
+                parts.add (juce::String (numNotesWithoutSound) + (numNotesWithoutSound == 1 ? " note has" : " notes have") + " no sound");
+            return parts.joinIntoString (", ");
+        }
+    };
+
+    /** Notes mapped to each sound of a preset, in the order of the sounds. Sounds scheduled for deletion are not
+        included. */
+    inline std::vector<juce::BigInteger> getMappedNotesOfSounds (const juce::ValueTree& presetState)
+    {
+        std::vector<juce::BigInteger> notes;
+        for (const auto& sound : presetState)
+        {
+            if (! sound.hasType (SourceIDs::SOUND) || (bool) sound.getProperty (SourceIDs::willBeDeleted, false))
+                continue;
+            juce::BigInteger soundNotes;
+            soundNotes.parseString (sound.getProperty (SourceIDs::midiNotes, SourceDefaults::midiNotes).toString(), 16);
+            notes.push_back (soundNotes);
+        }
+        return notes;
+    }
+
+    inline NoteMappingCheck checkNoteMapping (const std::vector<juce::BigInteger>& notesOfSounds)
+    {
+        NoteMappingCheck check;
+        juce::BigInteger all;
+        for (const auto& notes : notesOfSounds)
+        {
+            if (notes.isZero())
+                check.numSoundsWithoutNotes += 1;
+            all |= notes;
+        }
+        const int lowest = all.findNextSetBit (0);
+        const int highest = all.getHighestBit();
+        if (lowest >= 0)
+            for (int note = lowest; note <= juce::jmin (127, highest); ++note)
+                if (! all[note])
+                    check.numNotesWithoutSound += 1;
+        return check;
+    }
+
     /** Returns the "index" of midiNote within the set of mapped notes, ignoring gaps in the mapping.
         For example, with notes {C3, C#3, E3} mapped, E3 has index 2. If midiNote is not mapped, the
         index of the closest mapped note is returned. Returns 0 if no notes are mapped. */
@@ -530,7 +610,7 @@ namespace SourceHelpers
     }
 
     constexpr float minLfoRate = 0.01f, maxLfoRate = 30.0f;  // Hz
-    constexpr float maxModulatorEnvelopeTime = 10.0f;  // Seconds
+    constexpr float maxModulatorEnvelopeTime = 20.0f;  // Seconds
     constexpr double minBpm = 20.0, maxBpm = 300.0;
 
     /** Note divisions for synced LFOs (rate: one LFO cycle per division; attack: the attack lasts one division):

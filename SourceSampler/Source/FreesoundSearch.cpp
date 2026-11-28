@@ -7,6 +7,7 @@
 */
 
 #include "FreesoundSearch.h"
+#include "FreesoundFilters.h"
 #include "Tsne.h"
 
 
@@ -82,6 +83,35 @@ juce::String FreesoundSearchOptions::getAcousticFilter() const
     return filters.joinIntoString (" ");
 }
 
+juce::String FreesoundCustomFilter::toFilterString() const
+{
+    const auto* definition = findFreesoundFilterDefinition (name.toRawUTF8());
+    if (definition == nullptr)
+        return {};
+    using Type = FreesoundFilterDefinition::Type;
+    // Quotes would break the filter syntax
+    auto clean = [] (const juce::String& text) { return text.trim().removeCharacters ("\"[]"); };
+    if (definition->type == Type::boolean)
+    {
+        const auto answer = clean (value).toLowerCase();
+        if (answer != "yes" && answer != "no")
+            return {};
+        return name + ":" + (answer == "yes" ? "true" : "false");
+    }
+    if (isRange && definition->allowsRange())
+    {
+        if (clean (min).isEmpty() && clean (max).isEmpty())
+            return {};
+        auto bound = [&] (const juce::String& text) { return clean (text).isEmpty() ? juce::String ("*") : clean (text).removeCharacters (" "); };
+        return name + ":[" + bound (min) + " TO " + bound (max) + "]";
+    }
+    if (clean (value).isEmpty())
+        return {};
+    if (definition->type == Type::numeric || definition->type == Type::integer)
+        return name + ":" + clean (value).removeCharacters (" ");
+    return name + ":\"" + clean (value) + "\"";
+}
+
 juce::String FreesoundSearchOptions::getFilter() const
 {
     juce::StringArray filters;
@@ -91,6 +121,9 @@ juce::String FreesoundSearchOptions::getFilter() const
         filters.add ("duration:[" + juce::String (minDuration) + " TO " + (maxDuration > 0.0f ? juce::String (maxDuration) : juce::String ("*")) + "]");
     if (getAcousticFilter().isNotEmpty())
         filters.add (getAcousticFilter());
+    for (const auto& filter : customFilters)
+        if (filter.toFilterString().isNotEmpty())
+            filters.add (filter.toFilterString());
     return filters.joinIntoString (" ");
 }
 

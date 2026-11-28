@@ -18,6 +18,21 @@ public:
 
     void runTest() override
     {
+        beginTest ("Note mapping problems");
+        {
+            using namespace SourceHelpers;
+            std::vector<juce::BigInteger> notes;
+            for (int i = 0; i < 3; ++i)
+                notes.push_back (computeNoteLayout (NOTE_MAPPING_TYPE_INTERLEAVED, i, 3).midiNotes);
+            expect (! checkNoteMapping (notes).hasProblems());
+            notes.erase (notes.begin() + 1);  // A removed sound leaves every third note without a sound
+            expectGreaterThan (checkNoteMapping (notes).numNotesWithoutSound, 30);
+            notes.push_back ({});
+            expectEquals (checkNoteMapping (notes).numSoundsWithoutNotes, 1);
+            expect (checkNoteMapping (notes).getDescription().contains ("1 sound has no notes"));
+            expect (! checkNoteMapping ({}).hasProblems());
+        }
+
         beginTest ("Contiguous layout splits the keyboard in equal ranges");
         {
             const int numSounds = 4;
@@ -292,6 +307,21 @@ public:
         expectWithinAbsoluteError (adsrLevelAt (1.15f, 0.1f, 0.2f, 0.5f, 0.3f, 1.0f), 0.25f, 1.0e-5f);  // Half of the release
         expectWithinAbsoluteError (adsrLevelAt (2.0f, 0.1f, 0.2f, 0.5f, 0.3f, 1.0f), 0.0f, 1.0e-5f);
         expectWithinAbsoluteError (adsrLevelAt (0.0f, 0.0f, 0.0f, 0.7f, 0.0f, 1.0f), 0.7f, 1.0e-5f);    // No attack or decay
+
+        beginTest ("Envelope time controls are exponential");
+        expectWithinAbsoluteError (envelopeTimeFromProportion (0.0, 20.0), 0.0, 1.0e-9);
+        expectWithinAbsoluteError (envelopeTimeFromProportion (1.0, 20.0), 20.0, 1.0e-9);
+        expectLessThan (envelopeTimeFromProportion (0.5, 20.0), 1.0);
+        for (double seconds : { 0.0, 0.01, 0.5, 3.0, 20.0 })
+            expectWithinAbsoluteError (envelopeTimeFromProportion (envelopeTimeToProportion (seconds, 20.0), 20.0), seconds, 1.0e-9);
+
+        beginTest ("Position of playing notes in the envelope graphs");
+        // Attack 0.1, decay 0.2, release 0.3, sustain drawn for 0.2
+        expectWithinAbsoluteError (envelopeGraphTime (0.05f, -1.0f, 0.1f, 0.2f, 0.3f, 0.2f), 0.05f, 1.0e-6f);  // Attack
+        expectWithinAbsoluteError (envelopeGraphTime (0.4f, -1.0f, 0.1f, 0.2f, 0.3f, 0.2f), 0.4f, 1.0e-6f);    // Sustain
+        expectWithinAbsoluteError (envelopeGraphTime (5.0f, -1.0f, 0.1f, 0.2f, 0.3f, 0.2f), 0.5f, 1.0e-6f);    // Long sustain: end of it
+        expectWithinAbsoluteError (envelopeGraphTime (5.1f, 5.0f, 0.1f, 0.2f, 0.3f, 0.2f), 0.6f, 1.0e-6f);     // Release
+        expectWithinAbsoluteError (envelopeGraphTime (9.0f, 5.0f, 0.1f, 0.2f, 0.3f, 0.2f), 0.8f, 1.0e-6f);     // End of release
     }
 };
 

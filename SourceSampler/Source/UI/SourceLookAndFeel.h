@@ -25,6 +25,15 @@ namespace SourceColours
     const juce::Colour text         { 0xffffffff };
     const juce::Colour dimText      { 0xffa0a0a0 };
     const juce::Colour warning      { 0xffe0a040 };
+
+    /** Colour of a voice (by voice index), shared by all the views that show one signal per voice (modulator scopes,
+        envelope graphs, spectra in the filter graph) so that a voice has the same colour everywhere. Distinct hues
+        (golden ratio steps from the accent colour, which is not used so that voices stand out from the graphs). */
+    inline juce::Colour voiceColour (int voiceIndex)
+    {
+        const float hue = std::fmod (accent.getHue() + 0.618034f * (float) (juce::jmax (0, voiceIndex) + 1), 1.0f);
+        return juce::Colour::fromHSV (hue, 0.6f, 0.95f, 1.0f);
+    }
 }
 
 
@@ -94,7 +103,81 @@ public:
     {
         return juce::Font (juce::FontOptions (juce::jmin (13.0f, (float) buttonHeight * 0.6f)));
     }
+
+    /** Knobs: a track arc, the value arc (from the bottom, or from the centre for ranges around 0) and a pointer. */
+    void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
+                           float startAngle, float endAngle, juce::Slider& slider) override
+    {
+        auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (3.0f);
+        const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+        const auto centre = bounds.getCentre();
+        const float lineWidth = juce::jmax (2.5f, radius * 0.16f);
+        const float arcRadius = radius - lineWidth * 0.5f;
+        const float angle = startAngle + sliderPos * (endAngle - startAngle);
+        const bool bipolar = slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0;
+        const float fromAngle = bipolar ? startAngle + (float) slider.valueToProportionOfLength (0.0) * (endAngle - startAngle) : startAngle;
+
+        juce::Path track;
+        track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
+        g.setColour (SourceColours::control);
+        g.strokePath (track, juce::PathStrokeType (lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        juce::Path value;
+        value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, juce::jmin (fromAngle, angle), juce::jmax (fromAngle, angle), true);
+        g.setColour (slider.isEnabled() ? SourceColours::accent : SourceColours::dimText);
+        g.strokePath (value, juce::PathStrokeType (lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        const auto tip = centre.getPointOnCircumference (arcRadius - lineWidth * 1.2f, angle);
+        g.setColour (SourceColours::text);
+        g.drawLine (juce::Line<float> (centre.getPointOnCircumference (arcRadius * 0.25f, angle), tip), juce::jmax (2.0f, lineWidth * 0.7f));
+    }
 };
+
+
+/** Shared set-up of controls. */
+namespace SourceControls
+{
+    /** Turns a slider into a knob (drag up/down or left/right, value below). */
+    inline void makeKnob (juce::Slider& slider, int textBoxWidth = 56)
+    {
+        slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, textBoxWidth, 16);
+        slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+        slider.setMouseDragSensitivity (160);
+        slider.setViewportIgnoreDragFlag (true);  // Dragging a knob must not scroll the panel it is in
+    }
+
+    /** Envelope times (0..maxSeconds): exponential control (see SourceHelpers::envelopeTimeFromProportion), shown in
+        ms below 1 s. */
+    inline void setEnvelopeTimeRange (juce::Slider& slider, double maxSeconds)
+    {
+        slider.setNormalisableRange (juce::NormalisableRange<double> (
+            0.0, maxSeconds,
+            [] (double, double end, double proportion) { return SourceHelpers::envelopeTimeFromProportion (proportion, end); },
+            [] (double, double end, double seconds) { return SourceHelpers::envelopeTimeToProportion (seconds, end); },
+            [] (double start, double end, double seconds)
+            {
+                seconds = juce::jlimit (start, end, seconds);
+                return seconds < 1.0 ? std::round (seconds * 1000.0) / 1000.0 : std::round (seconds * 100.0) / 100.0;
+            }));
+        slider.textFromValueFunction = [] (double seconds)
+        {
+            return seconds < 1.0 ? juce::String (juce::roundToInt (seconds * 1000.0)) + " ms" : juce::String (seconds, 2) + " s";
+        };
+        // "ms" and "s" can be typed; plain numbers (the iPad shows a numeric keyboard) are in the unit shown (ms below 1 s)
+        slider.valueFromTextFunction = [&slider] (const juce::String& text)
+        {
+            const auto trimmed = text.trim().toLowerCase();
+            const double number = trimmed.getDoubleValue();
+            if (trimmed.endsWith ("ms"))
+                return number / 1000.0;
+            if (trimmed.endsWith ("s"))
+                return number;
+            return slider.getValue() < 1.0 ? number / 1000.0 : number;
+        };
+        slider.updateText();
+    }
+}
 
 
 /** A rounded panel with a title, like the "cards" of the web UI. Child components are laid out by the owner. */

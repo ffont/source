@@ -131,6 +131,28 @@ public:
             expectEquals ((int) f.preset().getChild (1).getProperty (SourceIDs::midiChannel), 2);
         }
 
+        beginTest ("Setting the note layout type doesn't change the mapping; removing a sound leaves notes without sound");
+        {
+            Fixture f;
+            f.addLocalSound ("a", 440.0);
+            auto b = f.addLocalSound ("b", 660.0);
+            f.send (ACTION_REAPPLY_LAYOUT, { juce::String (NOTE_MAPPING_TYPE_CONTIGUOUS) });
+            const auto before = f.preset().getChild (0).getProperty (SourceIDs::midiNotes).toString();
+            expect (! SourceHelpers::checkNoteMapping (SourceHelpers::getMappedNotesOfSounds (f.preset())).hasProblems());
+            f.send (ACTION_SET_NOTE_LAYOUT_TYPE, { juce::String (NOTE_MAPPING_TYPE_INTERLEAVED) });
+            expectEquals ((int) f.preset().getProperty (SourceIDs::noteLayoutType), NOTE_MAPPING_TYPE_INTERLEAVED);
+            expectEquals (f.preset().getChild (0).getProperty (SourceIDs::midiNotes).toString(), before);
+
+            f.send (ACTION_REMOVE_SOUND, { b.getProperty (SourceIDs::uuid).toString() });
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.numSounds() == 1; }, 2000));
+            const auto check = SourceHelpers::checkNoteMapping (SourceHelpers::getMappedNotesOfSounds (f.preset()));
+            expectEquals (check.numNotesWithoutSound, 0, "The remaining contiguous range has no gaps");
+            f.send (ACTION_REAPPLY_LAYOUT, { juce::String (NOTE_MAPPING_TYPE_CONTIGUOUS) });
+            juce::BigInteger notes;
+            notes.parseString (f.preset().getChild (0).getProperty (SourceIDs::midiNotes).toString(), 16);
+            expectEquals (notes.countNumberOfSetBits(), 128, "Recomputing gives the remaining sound all the notes");
+        }
+
         beginTest ("Sound parameters can be set for one or all sounds, unknown parameters are ignored");
         {
             Fixture f;

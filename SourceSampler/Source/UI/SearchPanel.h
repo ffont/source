@@ -19,6 +19,8 @@
 #include "SoundMapComponent.h"
 #include "FreesoundSearch.h"
 #include "AcousticFilterComponent.h"
+#include "FreesoundLogo.h"
+#include "CustomFilterComponent.h"
 
 
 class SearchPanel : public juce::Component,
@@ -39,6 +41,13 @@ public:
     int getSelectedIndex() const { return selectedIndex; }
     void selectResult (int index, bool play);
     void addResultToPreset (int index);
+    /** Multiple selection (Cmd/Shift+click or long press in the map): result indices. */
+    void toggleInSelection (int index);
+    void setSelection (std::set<int> indices);
+    const std::set<int>& getSelection() const { return selection; }
+    void selectRandomly (int numSounds);
+    /** Adds the selected results to the preset, after removing all its sounds if replace is true. */
+    void addSelectionToPreset (bool replace);
     /** Replaces the audio of a sound of the preset with a result (keeping the settings of the sound). */
     void replaceSoundWithResult (const juce::String& soundUUID, int index);
     void runSearch();
@@ -77,11 +86,15 @@ private:
     bool sortForwards = true;
     std::set<int> soundIdsInPreset;
     int selectedIndex = -1;
+    std::set<int> selection;
+    juce::Random random;
+    void sendAddSound (const FreesoundSearchResult& result);  // ACTION_ADD_SOUND (without laying out the notes)
     bool mapVisible = true;
     int previewState = -1;  // Unknown until the first update
 
     // Search controls
     CardComponent searchCard;
+    FreesoundLogo freesoundLogo;
     juce::TextEditor queryEditor;
     juce::TextButton searchButton { "Search" };
     juce::Label licenseLabel, durationLabel, durationToLabel, maxResultsLabel, statusLabel;
@@ -90,6 +103,11 @@ private:
     juce::TextButton listViewButton { "List" }, mapViewButton { "Map" };
     juce::OwnedArray<AcousticFilterComponent> acousticFilters;
     int layoutAcousticFilters (juce::Rectangle<int> area, bool apply);  // Returns the height used
+    // Filters on any field (added with "Add filter")
+    juce::OwnedArray<CustomFilterComponent> customFilters;
+    juce::TextButton addFilterButton { "+ Add filter" };
+    void addCustomFilter (const FreesoundCustomFilter& filter);
+    int layoutCustomFilters (juce::Rectangle<int> area, bool apply);  // Returns the height used (including the add button)
 
     // Results
     juce::TableListBox table;
@@ -102,6 +120,10 @@ private:
     IconButton stopButton { "Stop", IconButton::Icon::stop };
     juce::TextButton addButton { "Add to preset" };
     juce::TextButton replaceButton { "Replace sound..." };
+    // Multiple selection
+    juce::TextButton addSelectionButton { "Add to preset" }, replacePresetButton { "Replace preset sounds" }, clearSelectionButton { "Clear selection" };
+    juce::TextButton randomSelectButton { "Randomly select" };
+    juce::Slider randomCountSlider;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SearchPanel)
 };

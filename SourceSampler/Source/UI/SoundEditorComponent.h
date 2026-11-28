@@ -101,6 +101,12 @@ public:
     void setValue (float value);  // Does not trigger onChange
     const SoundParameterInfo& getInfo() const { return info; }
     bool isBeingEdited() const;
+    /** Knobs are laid out in rows (consecutive knobs of a group share a row). */
+    bool isKnob() const { return knob; }
+    /** The label only takes the width of its text (for controls outside the parameter columns). */
+    void setCompactLabel (bool shouldBeCompact) { compactLabel = shouldBeCompact; resized(); }
+    static bool isKnobParameter (const juce::String& name);
+    static bool isEnvelopeTimeParameter (const juce::String& name);
 
     void resized() override;
 
@@ -111,6 +117,7 @@ private:
     std::unique_ptr<juce::Slider> slider;
     std::unique_ptr<juce::ComboBox> comboBox;
     std::unique_ptr<juce::ToggleButton> toggle;
+    bool knob = false, compactLabel = false;
 };
 
 
@@ -188,7 +195,8 @@ public:
     void updateFromState (const juce::String& soundUUID, const juce::ValueTree& soundState, bool mpeEnabled);
     /** Reads the new modulator values of the voices playing the sound (call it periodically). */
     void updateScopes (SourceSampler& sampler);
-    int getIdealHeight() const;
+    /** Height needed at the given width (narrow rows show their oscilloscope below the controls). */
+    int getIdealHeight (int width);
     void resized() override;
     void paint (juce::Graphics& g) override;
 
@@ -196,9 +204,12 @@ private:
     struct LabelledSlider : public juce::Component
     {
         explicit LabelledSlider (const juce::String& name);
+        /** Shows the slider as a knob (name above, value below). */
+        void setKnob();
         void resized() override;
         juce::Label label;
         juce::Slider slider;
+        bool knob = false;
     };
 
     struct LabelledCombo : public juce::Component
@@ -218,7 +229,29 @@ private:
         juce::ComboBox target;
         LabelledSlider minRange { "Min" }, maxRange { "Max" };
         IconButton removeButton { "Remove", IconButton::Icon::remove };
-        virtual int getPreferredHeight() const = 0;
+        /** Height of the controls part (the oscilloscope/graph is on the right, or below it in narrow rows). */
+        virtual int getControlsHeight() const = 0;
+        /** Extra height of the controls in narrow rows (where some controls go to an extra line). */
+        virtual int getExtraStackedControlsHeight() const { return 0; }
+        int getPreferredHeight (int width) const
+        {
+            return getControlsHeight() + (isStackedAt (width) ? getExtraStackedControlsHeight() + stackedScopeHeight + 6 : 0);
+        }
+        static bool isStackedAt (int width) { return width < stackBelowWidth; }
+        /** The area of the oscilloscope/graph, removed from the bounds of the controls. */
+        juce::Rectangle<int> removeScopeArea (juce::Rectangle<int>& bounds) const
+        {
+            if (isStackedAt (getWidth()))
+            {
+                auto area = bounds.removeFromBottom (stackedScopeHeight);
+                bounds.removeFromBottom (6);
+                return area;
+            }
+            auto area = bounds.removeFromRight (juce::jlimit (140, 260, bounds.getWidth() / 3));
+            bounds.removeFromRight (8);
+            return area;
+        }
+        static constexpr int stackBelowWidth = 560, stackedScopeHeight = 72;
         virtual bool isBeingEdited() const = 0;
         void paint (juce::Graphics& g) override;
         static constexpr int typeLabelWidth = 72;
@@ -229,7 +262,12 @@ private:
         ModulatorRow (ModulatorsComponent& owner, SourceHelpers::ModulatorType type);
         void updateSyncVisibility();
         bool isSourceType() const { return type == SourceHelpers::ModulatorType::aftertouch || type == SourceHelpers::ModulatorType::velocity; }
-        int getPreferredHeight() const override { return type == SourceHelpers::ModulatorType::steps ? 150 : (isSourceType() ? 62 : 92); }
+        int getControlsHeight() const override
+        {
+            if (type == SourceHelpers::ModulatorType::steps) return 150;
+            if (type == SourceHelpers::ModulatorType::adsr)  return 136;  // Two lines and a row of knobs
+            return isSourceType() ? 62 : 92;
+        }
         void resized() override;
         bool isBeingEdited() const override;
         SourceHelpers::ModulatorType type;
@@ -242,6 +280,7 @@ private:
         StepsEditor stepsEditor;
         LabelledSlider attack { "A" }, decay { "D" }, sustain { "S" }, release { "R" };
         ModulatorScope scope;
+        EnvelopeGraphComponent envelopeGraph;  // ADSR modulators show their envelope instead of the oscilloscope
     };
 
     /** MPE mapping (per-note expression -> parameter value of that note) or MIDI CC mapping (CC -> the sound's
@@ -249,7 +288,8 @@ private:
     struct MappingRow : public Row
     {
         MappingRow (ModulatorsComponent& owner, bool isMpe);
-        int getPreferredHeight() const override { return 62; }
+        int getControlsHeight() const override { return 62; }
+        int getExtraStackedControlsHeight() const override { return isMpe ? 30 : 0; }  // The curve goes to a third line
         bool isBeingEdited() const override;
         void resized() override;
         const bool isMpe;
@@ -294,8 +334,9 @@ public:
     /** Refreshes all values from the state. */
     void updateFromState();
     void setPlayheads (std::vector<float> positions) { waveform.setPlayheads (std::move (positions)); }
-    /** Updates the modulators' oscilloscopes (call it periodically). */
-    void updateModulatorScopes() { if (modulators.isVisible()) modulators.updateScopes (sampler); }
+    /** Updates the views of the voices playing the sound: the modulators' oscilloscopes and envelopes, the notes in the
+        envelope graphs and the spectra in the filter graph (call it periodically). */
+    void updateModulatorScopes();
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -307,6 +348,7 @@ private:
     juce::ValueTree getSoundState() const;
     void parameterChanged (const SoundParameterInfo& info, float value);
     void layoutParameters();
+    static constexpr int minColumnWidth = 330;  // Below twice this width, the modulators go below the parameters
 
     SourceSampler& sampler;
     SourceActionSender actions;
@@ -316,8 +358,8 @@ private:
     juce::Label titleLabel, detailsLabel;
     WaveformComponent waveform;
     juce::Slider rootNoteSlider;
-    juce::TextButton similarButton { "Replace with similar" };
-    juce::TextButton addSliceButton { "Add slice" }, slicesFromOnsetsButton { "Slices from waveform" };
+    IconButton similarButton { "Replace with a similar sound", IconButton::Icon::similar };
+    juce::TextButton addSliceButton { "Add slice" }, slicesFromOnsetsButton { "Get slices from waveform" };
     std::vector<float> manualSliceTimes;  // Current manual slices (seconds)
     void sendManualSlices (const std::vector<float>& times);
     juce::Label rootNoteLabel;
@@ -332,10 +374,19 @@ private:
     FilterGraphComponent filterGraph;
     EnvelopeGraphComponent amplitudeEnvelopeGraph, filterEnvelopeGraph;
     void updateGraphs (const juce::ValueTree& soundState);
+    void updateLiveGraphs();
+    /** Zero padding of the spectra in the filter graph (a power of two; 1 = none): the window of
+        SpectrumAnalyser::windowSize samples is padded to that many times its size before the FFT, so the curve has
+        more points (smoother at low frequencies). */
+    static constexpr int spectrumZeroPaddingFactor = 4;
+    SpectrumAnalyser spectrumAnalyser { spectrumZeroPaddingFactor };
+    std::map<int, std::vector<float>> smoothedSpectra;  // Per voice index (levels fall slowly)
     juce::Component parametersContent;
     juce::Viewport parametersViewport;
     juce::OwnedArray<ParameterControl> parameterControls;
     std::vector<Group> groups;
+    ParameterControl* midiChannelControl = nullptr;  // Next to the title
+    ParameterControl* xFadeControl = nullptr;        // Below the waveform (in the Playback group for all sounds)
     ModulatorsComponent modulators;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoundEditorComponent)

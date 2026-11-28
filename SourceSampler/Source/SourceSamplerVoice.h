@@ -90,6 +90,30 @@ public:
     {
         return publishedMpeValues[(size_t) juce::jlimit (0, SourceSound::maxMpeMappings - 1, index)].load (std::memory_order_relaxed);
     }
+    /** Envelopes of the note being played, published by the audio thread for the UI (graphs of the envelopes). Times
+        are in seconds since the note started; the release times are -1 while the note is held. The amplitude and
+        filter envelopes are not released in trigger mode, modulator envelopes always are. */
+    struct PublishedEnvelopes
+    {
+        float noteSeconds = 0.0f;
+        float envelopeReleaseSeconds = -1.0f;   // Amplitude and filter envelopes
+        float modulatorReleaseSeconds = -1.0f;  // ADSR modulators
+        float amplitude = 0.0f, filter = 0.0f;  // Levels (0..1)
+    };
+    PublishedEnvelopes getPublishedEnvelopes() const noexcept;
+    /** Level (0..1) of the envelope of an ADSR modulator of the sound (by modulator index). */
+    float getPublishedModulatorEnvelope (int modulatorIndex) const noexcept
+    {
+        return publishedModulatorEnvelopes[(size_t) juce::jlimit (0, SourceSound::maxModulators - 1, modulatorIndex)].load (std::memory_order_relaxed);
+    }
+
+    /** The voice's signal before the filter (mono), written by the audio thread for the UI (spectrum in the filter
+        graph). Read it from the message thread: positions in [count - analysisBufferSize / 2, count) are safe to read. */
+    static constexpr int analysisBufferSize = 4096;
+    uint32_t getAnalysisWriteCount() const noexcept { return analysisWriteCount.load (std::memory_order_acquire); }
+    float getAnalysisSample (uint32_t position) const noexcept { return analysisBuffer[position % analysisBufferSize].load (std::memory_order_relaxed); }
+    double getPublishedSampleRate() const noexcept { return publishedSampleRate.load (std::memory_order_relaxed); }
+
     /** Size of the chunks in which voices playing sounds with modulators are rendered (modulators are updated once per chunk). */
     static constexpr int modulatorChunkSize = 32;
 
@@ -153,6 +177,18 @@ private:
     std::atomic<uint32_t> modulatorNoteCounter { 0 };
     std::array<std::atomic<float>, SourceSound::maxMpeMappings> publishedMpeValues {};
     std::atomic<int> publishedNumMpeValues { 0 };
+    // State published for the UI (envelopes and signal before the filter)
+    int64_t samplesSinceNoteOn = 0;
+    int64_t envelopeReleaseSample = -1, modulatorReleaseSample = -1;
+    float lastAmplitudeEnvelope = 0.0f, lastFilterEnvelope = 0.0f;
+    int pendingFilterEnvelopeSamples = 0;  // Samples to advance the filter envelope by at the next parameters update
+    std::atomic<float> publishedNoteSeconds { 0.0f }, publishedEnvelopeReleaseSeconds { -1.0f }, publishedModulatorReleaseSeconds { -1.0f };
+    std::atomic<float> publishedAmplitudeEnvelope { 0.0f }, publishedFilterEnvelope { 0.0f };
+    std::array<std::atomic<float>, SourceSound::maxModulators> publishedModulatorEnvelopes {};
+    std::array<std::atomic<float>, analysisBufferSize> analysisBuffer {};
+    std::atomic<uint32_t> analysisWriteCount { 0 };
+    std::atomic<double> publishedSampleRate { 44100.0 };
+    void publishEnvelopes() noexcept;  // Audio thread
     void updateMpeParameterOverrides (SourceSamplerSound* sound);
     void publishState (SourceSamplerSound* playingSound) noexcept;  // Audio thread, pass nullptr when the voice stops
     std::atomic<bool> publishedActive { false };

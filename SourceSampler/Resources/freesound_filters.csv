@@ -1,0 +1,82 @@
+name;type;group;description;min;max
+id;integer;Sound;Sound's unique Freesound ID;;
+name;string;Sound;Name the uploader gave the sound (matches words in the name);;
+tag;string;Sound;Tags of the sound (matches one tag);;
+description;string;Sound;Uploader's textual description (matches words in the description);;
+category;category;Sound;Top-level category of the Broad Sound Taxonomy (filled automatically if the uploader gave none);;
+subcategory;subcategory;Sound;Second-level category of the Broad Sound Taxonomy (best used together with category);;
+username;string;Sound;Username of the uploader;;
+pack;string;Sound;Name of the pack the sound belongs to (matches words in the name);;
+license;string;Sound;Creative Commons license: Attribution, Attribution NonCommercial or Creative Commons 0;;
+created;date;Sound;Upload date (e.g. 2024-01-01T00:00:00Z, or NOW-1YEAR);;
+is_geotagged;boolean;Sound;Whether the sound has geotag information;;
+is_remix;boolean;Sound;Whether the sound is a remix of another Freesound sound;;
+was_remixed;boolean;Sound;Whether the sound has remixes on Freesound;;
+is_explicit;boolean;Sound;Whether the sound is marked as explicit;;
+gen_ai_preference;string;Sound;Uploader's preference about the use of the sound for training generative AI models;;
+num_downloads;integer;Sound;Number of downloads;;
+avg_rating;numeric;Sound;Average rating (0 to 5);0;5
+num_ratings;integer;Sound;Number of ratings;;
+comment;string;Sound;Comments of the sound (matches words in the comments);;
+num_comments;integer;Sound;Number of comments;;
+md5;string;Sound;MD5 hash of the sound file;;
+type;string;File;Original file type: wav, aif, aiff, ogg, mp3, m4a or flac;;
+duration;numeric;File;Duration in seconds;;
+channels;integer;File;Number of channels;;
+samplerate;integer;File;Sample rate;;
+bitdepth;integer;File;Bit depth (not always reliable);;
+bitrate;numeric;File;Bitrate in kbps (not always reliable);;
+filesize;integer;File;File size in bytes;;
+amplitude_peak_ratio;numeric;Audio descriptors;Position of the amplitude peak relative to the length of the envelope (early or late peak);;
+beat_count;integer;Audio descriptors;Number of beats (rhythmic density);;
+beat_loudness;numeric;Audio descriptors;Spectral energy at the beat positions;;
+boominess;numeric;Audio descriptors;How boomy the sound is (loud, deep, resonant);0;100
+bpm;integer;Audio descriptors;Tempo estimated by beat tracking;;
+bpm_confidence;numeric;Audio descriptors;Confidence of the tempo estimate;;
+brightness;numeric;Audio descriptors;How clear or high-pitched the sound is;0;100
+decay_strength;numeric;Audio descriptors;How quickly the energy decays after the attack;;
+depth;numeric;Audio descriptors;How deep the sound seems (as if made below the surface of its source);0;100
+dissonance;numeric;Audio descriptors;Sensory dissonance from the spectral peaks;;
+duration_effective;numeric;Audio descriptors;Seconds during which the envelope is perceptually significant;;
+dynamic_range;numeric;Audio descriptors;Loudness range in LU (EBU R128);;
+hardness;numeric;Audio descriptors;How hard or firm the sound seems;0;100
+hpcp_crest;numeric;Audio descriptors;Dominance of the strongest pitch class (HPCP);;
+hpcp_entropy;numeric;Audio descriptors;Uniformity of the pitch class distribution (Shannon entropy of the HPCP);;
+inharmonicity;numeric;Audio descriptors;Deviation of the spectral components from exact harmonics;;
+log_attack_time;numeric;Audio descriptors;Logarithm (base 10) of the attack time of the envelope;;
+loopable;boolean;Audio descriptors;Whether the sound loops smoothly when repeated;;
+loudness;numeric;Audio descriptors;Overall loudness in LUFS (EBU R128);;
+note_confidence;numeric;Audio descriptors;Confidence of the estimated note;;
+note_midi;integer;Audio descriptors;MIDI note number of the estimated note;;
+note_name;string;Audio descriptors;Estimated note name (e.g. A4 or E#7);;
+onset_count;integer;Audio descriptors;Number of detected onsets;;
+pitch;numeric;Audio descriptors;Mean fundamental frequency in Hz;;
+pitch_confidence;numeric;Audio descriptors;Confidence of the pitch estimate;;
+pitch_max;numeric;Audio descriptors;Maximum fundamental frequency over the sound;;
+pitch_min;numeric;Audio descriptors;Minimum fundamental frequency over the sound;;
+pitch_salience;numeric;Audio descriptors;Strength of the pitch sensation (near 0 for unpitched sounds);;
+pitch_var;numeric;Audio descriptors;Variance of the fundamental frequency;;
+reverbness;boolean;Audio descriptors;Whether the signal is reverberated;;
+roughness;numeric;Audio descriptors;How uneven or irregular the sonic texture is;0;100
+sharpness;numeric;Audio descriptors;How sharp the sound seems;0;100
+silence_rate;numeric;Audio descriptors;Fraction of frames with power below 30 dB;0;1
+single_event;boolean;Audio descriptors;Whether the sound is a single event (based on its loudness);;
+spectral_centroid;numeric;Audio descriptors;Spectral centre of mass (correlates with brightness);;
+spectral_complexity;numeric;Audio descriptors;Spectral complexity (based on the number of spectral peaks);;
+spectral_crest;numeric;Audio descriptors;Dominance of the strongest spectral peak;;
+spectral_energy;numeric;Audio descriptors;Total energy of the spectrum;;
+spectral_entropy;numeric;Audio descriptors;Shannon entropy of the spectrum (unpredictability);;
+spectral_flatness;numeric;Audio descriptors;Ratio of the geometric and arithmetic means of the spectrum (high for noise-like sounds);;
+spectral_rolloff;numeric;Audio descriptors;Frequency below which a set percentage of the spectral energy lies;;
+spectral_skewness;numeric;Audio descriptors;Skewness of the spectrum distribution;;
+spectral_spread;numeric;Audio descriptors;Spread (variance) of the spectrum;;
+start_time;numeric;Audio descriptors;Time in seconds at which the sound first rises above silence;;
+temporal_centroid;numeric;Audio descriptors;Balance point of the energy of the sound event in time;;
+temporal_centroid_ratio;numeric;Audio descriptors;Temporal centroid relative to the length of the envelope (near 0 early, near 1 late);0;1
+temporal_decrease;numeric;Audio descriptors;Overall decrease of the amplitude over time;;
+temporal_skewness;numeric;Audio descriptors;Skewness of the amplitude distribution in time;;
+temporal_spread;numeric;Audio descriptors;Spread (variance) of the amplitude distribution in time;;
+tonality;string;Audio descriptors;Estimated key: root note and major or minor (e.g. "C minor");;
+tonality_confidence;numeric;Audio descriptors;Confidence of the key estimate;;
+warmth;numeric;Audio descriptors;How warm the sound seems;0;100
+zero_crossing_rate;numeric;Audio descriptors;Sign changes between samples per sample (higher for noisy signals);;
