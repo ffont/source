@@ -399,7 +399,7 @@ struct SourceActionSender
 class IconTabButton : public juce::TextButton
 {
 public:
-    enum class Icon { general, search, fx, settings };
+    enum class Icon { general, search, fx, settings };  // fx is drawn as bold "FX" text
 
     IconTabButton (const juce::String& name, Icon iconToUse) : juce::TextButton (name), icon (iconToUse)
     {
@@ -443,16 +443,9 @@ public:
             }
             case Icon::fx:
             {
-                // A wave (effects)
-                p.startNewSubPath (area.getX(), area.getCentreY());
-                for (int i = 1; i <= 36; ++i)
-                {
-                    const float t = (float) i / 36.0f;
-                    const float envelope = 1.0f - std::abs (t - 0.5f) * 1.2f;
-                    p.lineTo (area.getX() + t * area.getWidth(),
-                              area.getCentreY() - std::sin (t * juce::MathConstants<float>::twoPi * 2.5f) * envelope * area.getHeight() * 0.45f);
-                }
-                g.strokePath (p, stroke);
+                // "FX" in bold
+                g.setFont (juce::Font (juce::FontOptions (17.0f, juce::Font::bold)));
+                g.drawText ("FX", getLocalBounds(), juce::Justification::centred, false);
                 return;
             }
             case Icon::settings:
