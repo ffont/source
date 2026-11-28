@@ -1764,7 +1764,7 @@ void SoundEditorComponent::updateFromState()
         const bool fromFreesound = (bool) firstSample.getProperty (SourceIDs::soundFromFreesound, false) && (int) firstSample.getProperty (SourceIDs::soundId, -1) > 0;
         const bool findingSimilar = soundState.getProperty (SourceIDs::findingSimilar, false);
         similarButton.setEnabled (fromFreesound && ! findingSimilar && ! (bool) soundState.getProperty (SourceIDs::willBeDeleted, false));
-        similarButton.setButtonText (findingSimilar ? "Finding a similar sound..." : "Replace with similar");
+        similarButton.setTooltip (findingSimilar ? "Finding a similar sound..." : "Replace the sound with a similar one from Freesound (keeping its settings)");
     }
     if (! rootNoteSlider.isMouseButtonDown())
         rootNoteSlider.setValue ((int) firstSample.getProperty (SourceIDs::midiRootNote, SourceDefaults::midiRootNote), juce::dontSendNotification);
@@ -1904,11 +1904,11 @@ void SoundEditorComponent::resized()
         auto rootRow = b.removeFromTop (22);
         rootNoteLabel.setBounds (rootRow.removeFromLeft (96));
         rootNoteSlider.setBounds (rootRow.removeFromLeft (130));
-        similarButton.setBounds (rootRow.removeFromRight (juce::jmin (rootRow.getWidth(), 170)));
+        similarButton.setBounds (rootRow.removeFromRight (28));
         rootRow.removeFromLeft (12);
         addSliceButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 84)));
         rootRow.removeFromLeft (4);
-        slicesFromOnsetsButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 150)));
+        slicesFromOnsetsButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 180)));
         b.removeFromTop (6);
     }
     parametersViewport.setBounds (b);

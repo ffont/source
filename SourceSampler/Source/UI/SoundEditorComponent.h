@@ -356,8 +356,8 @@ private:
     juce::Label titleLabel, detailsLabel;
     WaveformComponent waveform;
     juce::Slider rootNoteSlider;
-    juce::TextButton similarButton { "Replace with similar" };
-    juce::TextButton addSliceButton { "Add slice" }, slicesFromOnsetsButton { "Slices from waveform" };
+    IconButton similarButton { "Replace with a similar sound", IconButton::Icon::similar };
+    juce::TextButton addSliceButton { "Add slice" }, slicesFromOnsetsButton { "Get slices from waveform" };
     std::vector<float> manualSliceTimes;  // Current manual slices (seconds)
     void sendManualSlices (const std::vector<float>& times);
     juce::Label rootNoteLabel;
