@@ -242,6 +242,7 @@ private:
         StepsEditor stepsEditor;
         LabelledSlider attack { "A" }, decay { "D" }, sustain { "S" }, release { "R" };
         ModulatorScope scope;
+        EnvelopeGraphComponent envelopeGraph;  // ADSR modulators show their envelope instead of the oscilloscope
     };
 
     /** MPE mapping (per-note expression -> parameter value of that note) or MIDI CC mapping (CC -> the sound's
@@ -294,8 +295,9 @@ public:
     /** Refreshes all values from the state. */
     void updateFromState();
     void setPlayheads (std::vector<float> positions) { waveform.setPlayheads (std::move (positions)); }
-    /** Updates the modulators' oscilloscopes (call it periodically). */
-    void updateModulatorScopes() { if (modulators.isVisible()) modulators.updateScopes (sampler); }
+    /** Updates the views of the voices playing the sound: the modulators' oscilloscopes and envelopes, the notes in the
+        envelope graphs and the spectra in the filter graph (call it periodically). */
+    void updateModulatorScopes();
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -332,6 +334,11 @@ private:
     FilterGraphComponent filterGraph;
     EnvelopeGraphComponent amplitudeEnvelopeGraph, filterEnvelopeGraph;
     void updateGraphs (const juce::ValueTree& soundState);
+    void updateLiveGraphs();
+    static constexpr int fftOrder = 11;  // 2048 samples
+    juce::dsp::FFT fft { fftOrder };
+    std::vector<float> fftWindow, fftData;
+    std::map<int, std::vector<float>> smoothedSpectra;  // Per voice index (levels fall slowly)
     juce::Component parametersContent;
     juce::Viewport parametersViewport;
     juce::OwnedArray<ParameterControl> parameterControls;

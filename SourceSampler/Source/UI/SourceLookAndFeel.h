@@ -25,6 +25,15 @@ namespace SourceColours
     const juce::Colour text         { 0xffffffff };
     const juce::Colour dimText      { 0xffa0a0a0 };
     const juce::Colour warning      { 0xffe0a040 };
+
+    /** Colour of a voice (by voice index), shared by all the views that show one signal per voice (modulator scopes,
+        envelope graphs, spectra in the filter graph) so that a voice has the same colour everywhere. Distinct hues
+        (golden ratio steps from the accent colour, which is not used so that voices stand out from the graphs). */
+    inline juce::Colour voiceColour (int voiceIndex)
+    {
+        const float hue = std::fmod (accent.getHue() + 0.618034f * (float) (juce::jmax (0, voiceIndex) + 1), 1.0f);
+        return juce::Colour::fromHSV (hue, 0.6f, 0.95f, 1.0f);
+    }
 }
 
 

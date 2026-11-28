@@ -141,6 +141,43 @@ public:
             expectEquals (TestUtils::rms (afterRelease), 0.0f);
         }
 
+        beginTest ("Voices publish their envelopes and the signal before the filter (for the UI)");
+        {
+            Fixture f;
+            auto* sound = f.addSound (f.sineFile, 60);
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+            sound->setParameterByNameInt (SourceIDs::launchMode, LAUNCH_MODE_GATE);
+            sound->setParameterByNameFloat (SourceIDs::attack, 0.0f, false);
+            sound->setParameterByNameFloat (SourceIDs::release, 0.5f, false);
+            f.render (noteOn (60), 8);
+            SourceSamplerVoice* voice = nullptr;
+            for (int i = 0; i < f.synth.getNumVoices(); ++i)
+                if (f.synth.getVoice (i)->isVoiceActive())
+                    voice = static_cast<SourceSamplerVoice*> (f.synth.getVoice (i));
+            expect (voice != nullptr);
+            if (voice != nullptr)
+            {
+                auto envelopes = voice->getPublishedEnvelopes();
+                expectWithinAbsoluteError (envelopes.noteSeconds, (float) (8 * blockSize / sampleRate), 1.0e-4f);
+                expectEquals (envelopes.envelopeReleaseSeconds, -1.0f);
+                expectWithinAbsoluteError (envelopes.amplitude, 1.0f, 1.0e-3f);
+                expect ((int) voice->getAnalysisWriteCount() >= 8 * blockSize);
+                // The analysis buffer has the (sine) signal before the filter
+                float peak = 0.0f;
+                const auto count = voice->getAnalysisWriteCount();
+                for (uint32_t k = 1; k <= 256; ++k)
+                    peak = juce::jmax (peak, std::abs (voice->getAnalysisSample (count - k)));
+                expectGreaterThan (peak, 0.1f);
+
+                f.render (noteOff (60), 4);
+                envelopes = voice->getPublishedEnvelopes();
+                expectWithinAbsoluteError (envelopes.envelopeReleaseSeconds, (float) (8 * blockSize / sampleRate), 1.0e-4f);
+                expectWithinAbsoluteError (envelopes.modulatorReleaseSeconds, envelopes.envelopeReleaseSeconds, 1.0e-6f);
+                expectLessThan (envelopes.amplitude, 1.0f);
+                expectGreaterThan (envelopes.amplitude, 0.0f);
+            }
+        }
+
         beginTest ("Trigger mode keeps playing after note off");
         {
             Fixture f;

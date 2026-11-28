@@ -135,6 +135,12 @@ void SourceSamplerVoice::startNote (int midiNoteNumber, float velocity, juce::Sy
         adsr.noteOn();
         adsrFilter.noteOn();
         
+        samplesSinceNoteOn = 0;
+        envelopeReleaseSample = -1;
+        modulatorReleaseSample = -1;
+        lastAmplitudeEnvelope = 0.0f;
+        publishedSampleRate.store (pluginSampleRate, std::memory_order_relaxed);
+        publishEnvelopes();
         publishState (sound);
     }
     else
@@ -276,7 +282,8 @@ void SourceSamplerVoice::updateParametersFromSourceSamplerSound(SourceSamplerSou
     
     filterCutoff = getParam(sound, SourceIDs::filterCutoff); // * std::pow(2, getCurrentlyPlayingNote() - sound->midiRootNote) * sound->filterKeyboardTracking;  // Add kb tracking
     filterRessonance = getParam(sound, SourceIDs::filterRessonance);
-    float filterADSRMod = adsrFilter.getNextSample() * filterCutoff * getParam(sound, SourceIDs::filterADSR2CutoffAmt);
+    lastFilterEnvelope = adsrFilter.getNextSample();
+    float filterADSRMod = lastFilterEnvelope * filterCutoff * getParam(sound, SourceIDs::filterADSR2CutoffAmt);
     float computedCutoff = (1.0 - getParam(sound, SourceIDs::filterKeyboardTracking)) * filterCutoff + getParam(sound, SourceIDs::filterKeyboardTracking) * filterCutoff * std::pow(2.0f, (float)(getCurrentlyPlayingNote() - sound->getMidiRootNote()) / 12.0f) + // Base cutoff and kb tracking
                            filterADSRMod; // ADSR mod (velocity and aftertouch are modulators that act on the cutoff parameter)
     auto& filter = processorChain.get<filterIndex>();
@@ -302,10 +309,15 @@ void SourceSamplerVoice::stopNote (float /*velocity*/, bool allowTailOff)
             } else {
                 adsr.noteOff();
                 adsrFilter.noteOff();
+                if (envelopeReleaseSample < 0)
+                    envelopeReleaseSample = samplesSinceNoteOn;
             }
             // Modulator envelopes are released on note off in all launch modes
             for (auto& modulatorState: modulatorStates)
                 modulatorState.envelope.noteOff();
+            if (modulatorReleaseSample < 0)
+                modulatorReleaseSample = samplesSinceNoteOn;
+            publishEnvelopes();
         }
     } else {
         // This is the case when we reached the end of the sound (or the end of the release stage) or for some other reason we want to cut abruptly
@@ -507,6 +519,7 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
         {
             signal = modulatorState.envelope.level;
             modulatorState.envelope.advance (seconds, modulator.attack, modulator.decay, modulator.sustain, modulator.release);
+            publishedModulatorEnvelopes[(size_t) i].store (signal, std::memory_order_relaxed);
         }
         modulatorState.output = juce::jmap (signal, modulator.minRange, modulator.maxRange);
         if (modulator.parameter.isNull() || modulatorState.output == 0.0f)
@@ -663,6 +676,7 @@ void SourceSamplerVoice::renderChunk (juce::AudioBuffer<float>& outputBuffer, in
             float interpolatedRGainPan = (previousRGainPan * ((float)numSamples/originalNumSamples) + rGainPan * (1.0f - (float)numSamples/originalNumSamples));
             float interpolatedLGainPan = (previousLGainPan * ((float)numSamples/originalNumSamples) + lGainPan * (1.0f - (float)numSamples/originalNumSamples));
             auto envelopeValue = adsr.getNextSample();
+            lastAmplitudeEnvelope = envelopeValue;
             
             l *= lgain * interpolatedLGainPan * envelopeValue;
             r *= rgain * interpolatedRGainPan * envelopeValue;
@@ -751,6 +765,18 @@ void SourceSamplerVoice::renderChunk (juce::AudioBuffer<float>& outputBuffer, in
         }
         
 
+        // Signal before the filter for the UI (mono)
+        {
+            const float* left = tmpVoiceBuffer.getReadPointer (0);
+            const float* right = tmpVoiceBuffer.getNumChannels() > 1 ? tmpVoiceBuffer.getReadPointer (1) : nullptr;
+            uint32_t count = analysisWriteCount.load (std::memory_order_relaxed);
+            for (int i = 0; i < originalNumSamples; ++i)
+                analysisBuffer[(count++) % analysisBufferSize].store (right != nullptr ? 0.5f * (left[i] + right[i]) : left[i], std::memory_order_relaxed);
+            analysisWriteCount.store (count, std::memory_order_release);
+        }
+        samplesSinceNoteOn += originalNumSamples;
+        publishEnvelopes();
+
         // Apply filter
         auto block = juce::dsp::AudioBlock<float> (tmpVoiceBuffer);
         auto blockToUse = block.getSubBlock (0, (size_t) originalNumSamples);
@@ -786,6 +812,27 @@ void SourceSamplerVoice::publishState (SourceSamplerSound* playingSound) noexcep
     const int length = playingSound->getLengthInSamples();
     publishedPlayPosition.store (length > 0 ? (float) (playheadSamplePosition / length) : 0.0f, std::memory_order_relaxed);
     publishedActive.store (true, std::memory_order_release);
+}
+
+void SourceSamplerVoice::publishEnvelopes() noexcept
+{
+    const double rate = juce::jmax (1.0, modulatorSampleRate);
+    publishedNoteSeconds.store ((float) ((double) samplesSinceNoteOn / rate), std::memory_order_relaxed);
+    publishedEnvelopeReleaseSeconds.store (envelopeReleaseSample < 0 ? -1.0f : (float) ((double) envelopeReleaseSample / rate), std::memory_order_relaxed);
+    publishedModulatorReleaseSeconds.store (modulatorReleaseSample < 0 ? -1.0f : (float) ((double) modulatorReleaseSample / rate), std::memory_order_relaxed);
+    publishedAmplitudeEnvelope.store (lastAmplitudeEnvelope, std::memory_order_relaxed);
+    publishedFilterEnvelope.store (lastFilterEnvelope, std::memory_order_relaxed);
+}
+
+SourceSamplerVoice::PublishedEnvelopes SourceSamplerVoice::getPublishedEnvelopes() const noexcept
+{
+    PublishedEnvelopes envelopes;
+    envelopes.noteSeconds = publishedNoteSeconds.load (std::memory_order_relaxed);
+    envelopes.envelopeReleaseSeconds = publishedEnvelopeReleaseSeconds.load (std::memory_order_relaxed);
+    envelopes.modulatorReleaseSeconds = publishedModulatorReleaseSeconds.load (std::memory_order_relaxed);
+    envelopes.amplitude = publishedAmplitudeEnvelope.load (std::memory_order_relaxed);
+    envelopes.filter = publishedFilterEnvelope.load (std::memory_order_relaxed);
+    return envelopes;
 }
 
 SourceSamplerVoice::PublishedState SourceSamplerVoice::getPublishedState() const noexcept

@@ -81,7 +81,7 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
   try-locks spin locks) or reads `CachedValue`s that the message thread writes without a copy: it uses snapshots
   (see `copyMpeMappings`/`copyModulators`) and atomics. Background work (loading, downloads, queries, stretching)
   posts results back to the message thread. The UI reads voice state only through atomics published by the voices
-  (`getPublishedState`, modulator history, MPE values) via `SourceSampler::getVoicesInfo`/`forEachVoicePlayingSound`.
+  (`getPublishedState`, modulator history, MPE values, envelopes, the signal before the filter) via `SourceSampler::getVoicesInfo`/`forEachVoicePlayingSound`.
 - **Modulation**: MIDI CC mappings set the sound's parameter value (all notes, saved in the preset). MPE mappings
   replace a parameter per note. Modulators (LFO/ADSR/steps/aftertouch/velocity) add an offset in the parameter's
   normalised range per voice (min = max = 0 means none). Velocity and aftertouch only act through modulators (the old

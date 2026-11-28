@@ -164,6 +164,17 @@ namespace SourceHelpers
         return std::abs (1.2 * h2 * a);
     }
 
+    /** Time of the envelope graphs' horizontal axis at which a playing note is drawn. The graphs draw the attack and
+        decay, then the sustain for holdTime and then the release: a held note moves along attack and decay and then
+        through the sustain part (staying at its end), and a released note moves along the release part. */
+    inline float envelopeGraphTime (float noteSeconds, float releaseSeconds, float attack, float decay, float release, float holdTime)
+    {
+        const float sustainStart = attack + decay;
+        if (releaseSeconds < 0.0f)
+            return noteSeconds <= sustainStart ? noteSeconds : sustainStart + juce::jmin (noteSeconds - sustainStart, holdTime);
+        return sustainStart + holdTime + juce::jlimit (0.0f, release, noteSeconds - releaseSeconds);
+    }
+
     /** Level (0..1) of an ADSR envelope (linear segments, like juce::ADSR) at a time (seconds) after note on, for a
         note released at releaseTime (seconds after note on). */
     inline float adsrLevelAt (float time, float attack, float decay, float sustain, float release, float releaseTime)

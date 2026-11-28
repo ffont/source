@@ -34,6 +34,22 @@ public:
     /** Called while the point is dragged (cutoff in Hz, resonance 0..1). */
     std::function<void (float cutoff, float resonance)> onChange;
 
+    /** Spectrum of the signal of a voice before the filter: level (dBFS) of each FFT bin, from 0 Hz to half the sample rate. */
+    struct Spectrum
+    {
+        juce::Colour colour;
+        std::vector<float> binLevels;
+        double sampleRate = 44100.0;
+    };
+    /** Spectra drawn behind the filter's response (one per voice playing the sound). */
+    void setSpectra (std::vector<Spectrum> newSpectra)
+    {
+        if (newSpectra.empty() && spectra.empty())
+            return;
+        spectra = std::move (newSpectra);
+        repaint();
+    }
+
     void setValues (float newCutoff, float newResonance)
     {
         if (dragging || (newCutoff == cutoff && newResonance == resonance))
@@ -63,6 +79,42 @@ public:
         }
         g.setColour (SourceColours::control.withAlpha (0.6f));
         g.drawHorizontalLine ((int) yForDb (0.0f), plot.getX(), plot.getRight());
+
+        // Spectra of the voices' signals before the filter (own scale: 0 dBFS at the top, spectrumFloorDb at the bottom),
+        // translucent so that several of them can be seen
+        for (const auto& spectrum : spectra)
+        {
+            const int numBins = (int) spectrum.binLevels.size();
+            if (numBins < 2)
+                continue;
+            const double hzPerBin = spectrum.sampleRate * 0.5 / (double) (numBins - 1);
+            juce::Path path;
+            const int numColumns = juce::jmax (2, (int) plot.getWidth() / 2);
+            for (int i = 0; i < numColumns; ++i)
+            {
+                // Highest level of the bins in the column
+                const float x0 = plot.getX() + plot.getWidth() * (float) i / (float) numColumns;
+                const float x1 = plot.getX() + plot.getWidth() * (float) (i + 1) / (float) numColumns;
+                const int firstBin = juce::jlimit (0, numBins - 1, (int) std::floor (frequencyForX (x0) / hzPerBin));
+                const int lastBin = juce::jlimit (firstBin, numBins - 1, (int) std::ceil (frequencyForX (x1) / hzPerBin));
+                float level = spectrumFloorDb;
+                for (int b = firstBin; b <= lastBin; ++b)
+                    level = juce::jmax (level, spectrum.binLevels[(size_t) b]);
+                const float y = juce::jmap (juce::jlimit (spectrumFloorDb, 0.0f, level), spectrumFloorDb, 0.0f, plot.getBottom(), plot.getY());
+                if (i == 0)
+                    path.startNewSubPath (plot.getX(), y);
+                path.lineTo ((x0 + x1) * 0.5f, y);
+            }
+            path.lineTo (plot.getRight(), path.getCurrentPosition().y);
+            juce::Path area (path);
+            area.lineTo (plot.getRight(), plot.getBottom());
+            area.lineTo (plot.getX(), plot.getBottom());
+            area.closeSubPath();
+            g.setColour (spectrum.colour.withAlpha (0.16f));
+            g.fillPath (area);
+            g.setColour (spectrum.colour.withAlpha (0.55f));
+            g.strokePath (path, juce::PathStrokeType (1.0f));
+        }
 
         // Response curve
         juce::Path curve;
@@ -185,6 +237,8 @@ private:
     }
 
     static constexpr float minDb = -48.0f, maxDb = 24.0f;
+    static constexpr float spectrumFloorDb = -90.0f;
+    std::vector<Spectrum> spectra;
     static constexpr double displaySampleRate = 48000.0;
     float cutoff = defaultCutoff, resonance = 0.0f;
     bool dragging = false;
@@ -192,7 +246,8 @@ private:
 };
 
 
-/** Shape of an ADSR envelope (attack, decay, sustain held for a while, release), with its times. */
+/** Shape of an ADSR envelope (attack, decay, sustain held for a while, release), with its times and a dot for each
+    note being played (in the colour of its voice). */
 class EnvelopeGraphComponent : public juce::Component
 {
 public:
@@ -203,6 +258,23 @@ public:
         attack = newAttack; decay = newDecay; sustain = newSustain; release = newRelease;
         repaint();
     }
+
+    /** A note being played: a dot drawn at its position in the envelope (see SourceHelpers::envelopeGraphTime) and
+        at its actual level. */
+    struct Dot
+    {
+        juce::Colour colour;
+        float noteSeconds = 0.0f, releaseSeconds = -1.0f, level = 0.0f;
+    };
+    void setDots (std::vector<Dot> newDots)
+    {
+        if (newDots.empty() && dots.empty())
+            return;
+        dots = std::move (newDots);
+        repaint();
+    }
+    /** Text drawn at the top left (e.g. what the envelope modulates). */
+    void setLabel (const juce::String& text) { if (text != label) { label = text; repaint(); } }
 
     void paint (juce::Graphics& g) override
     {
@@ -245,8 +317,21 @@ public:
         g.setColour (SourceColours::accent);
         g.strokePath (curve, juce::PathStrokeType (1.8f));
 
+        // Notes being played
+        for (const auto& dot : dots)
+        {
+            const float t = SourceHelpers::envelopeGraphTime (dot.noteSeconds, dot.releaseSeconds, attack, decay, release, holdTime);
+            const auto centre = juce::Point<float> (xFor (juce::jlimit (0.0f, totalTime, t)), yFor (juce::jlimit (0.0f, 1.0f, dot.level)));
+            g.setColour (dot.colour.withAlpha (0.85f));
+            g.fillEllipse (juce::Rectangle<float> (9.0f, 9.0f).withCentre (centre));
+            g.setColour (SourceColours::background.withAlpha (0.7f));
+            g.drawEllipse (juce::Rectangle<float> (9.0f, 9.0f).withCentre (centre), 1.0f);
+        }
+
         g.setColour (SourceColours::dimText);
         g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        if (label.isNotEmpty())
+            g.drawText (label, getLocalBounds().reduced (6, 3), juce::Justification::topLeft);
         auto formatTime = [] (float seconds) { return seconds < 1.0f ? juce::String (juce::roundToInt (seconds * 1000.0f)) + " ms" : juce::String (seconds, 2) + " s"; };
         g.drawText ("A " + formatTime (attack) + "  D " + formatTime (decay) + "  S " + juce::String (sustain, 2) + "  R " + formatTime (release),
                     getLocalBounds().reduced (6, 3), juce::Justification::topRight);
@@ -254,4 +339,6 @@ public:
 
 private:
     float attack = 0.01f, decay = 0.0f, sustain = 1.0f, release = 0.01f;
+    std::vector<Dot> dots;
+    juce::String label;
 };

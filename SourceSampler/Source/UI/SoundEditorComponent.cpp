@@ -557,9 +557,7 @@ static juce::String getMpeSourceDisplayName (const juce::String& name)
 
 juce::Colour ModulatorScope::getVoiceColour (int voiceIndex)
 {
-    // Distinct hues per voice (golden ratio steps), starting at the accent colour
-    const float hue = std::fmod (SourceColours::accent.getHue() + 0.618034f * (float) voiceIndex, 1.0f);
-    return juce::Colour::fromHSV (hue, 0.6f, 0.95f, 1.0f);
+    return SourceColours::voiceColour (voiceIndex);
 }
 
 void ModulatorScope::setRange (float newMinRange, float newMaxRange)
@@ -914,8 +912,16 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
     target.onChange = [this, &owner] { owner.sendModulator (*this); };
     removeButton.onClick = [this, &owner] { owner.actions.send (ACTION_REMOVE_MODULATOR, { owner.currentSoundUUID, uuid }); };
     addAndMakeVisible (removeButton);
-    scope.setTooltip ("Output of the modulator (one line per voice playing the sound); dashed lines are min and max");
-    addAndMakeVisible (scope);
+    if (type == SourceHelpers::ModulatorType::adsr)
+    {
+        // The envelope (0..1, mapped to min..max) with a dot for each note being played
+        addAndMakeVisible (envelopeGraph);
+    }
+    else
+    {
+        scope.setTooltip ("Output of the modulator (one line per voice playing the sound); dashed lines are min and max");
+        addAndMakeVisible (scope);
+    }
 }
 
 bool ModulatorsComponent::ModulatorRow::isBeingEdited() const
@@ -1037,7 +1043,9 @@ void ModulatorsComponent::ModulatorRow::resized()
 {
     // Three lines: type, target (and waveform) | min, max | rate or A, D, S, R. The oscilloscope on the right.
     auto b = getLocalBounds().reduced (6, 4);
-    scope.setBounds (b.removeFromRight (juce::jlimit (140, 260, b.getWidth() / 3)));
+    const auto scopeBounds = b.removeFromRight (juce::jlimit (140, 260, b.getWidth() / 3));
+    scope.setBounds (scopeBounds);
+    envelopeGraph.setBounds (scopeBounds);
     b.removeFromRight (8);
     const int lineHeight = type == SourceHelpers::ModulatorType::steps ? 28 : b.getHeight() / (isSourceType() ? 2 : 3);
     auto line1 = b.removeFromTop (lineHeight);
@@ -1244,6 +1252,10 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         const float minRange = state.getProperty (SourceIDs::minRange, SourceDefaults::modulatorMinRange);
         const float maxRange = state.getProperty (SourceIDs::maxRange, SourceDefaults::modulatorMaxRange);
         row->scope.setRange (minRange, maxRange);
+        row->envelopeGraph.setValues ((float) state.getProperty (SourceIDs::modAttack, SourceDefaults::modAttack),
+                                      (float) state.getProperty (SourceIDs::modDecay, SourceDefaults::modDecay),
+                                      (float) state.getProperty (SourceIDs::modSustain, SourceDefaults::modSustain),
+                                      (float) state.getProperty (SourceIDs::modRelease, SourceDefaults::modRelease));
         if (row->isBeingEdited())
             return;
         row->target.setSelectedItemIndex (juce::jmax (0, parameterNames.indexOf (state.getProperty (SourceIDs::parameterName).toString())), juce::dontSendNotification);
@@ -1326,8 +1338,16 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
     }
 
     std::map<int, uint32_t> newReadCounts;
+    std::vector<std::vector<EnvelopeGraphComponent::Dot>> envelopeDots (modulatorRows.size());
     sampler.forEachVoicePlayingSound (currentSoundUUID, [&] (int voiceIndex, const SourceSamplerVoice& voice)
     {
+        // ADSR modulators: a dot for each note at its position in the envelope
+        const auto envelopes = voice.getPublishedEnvelopes();
+        for (size_t m = 0; m < modulatorRows.size() && m < (size_t) SourceSound::maxModulators; ++m)
+            if (modulatorRows[m]->type == SourceHelpers::ModulatorType::adsr)
+                envelopeDots[m].push_back ({ SourceColours::voiceColour (voiceIndex), envelopes.noteSeconds, envelopes.modulatorReleaseSeconds,
+                                             voice.getPublishedModulatorEnvelope ((int) m) });
+
         // MPE mappings: the value of each note (sampled at the UI rate, expressions change slowly)
         const uint32_t voiceNoteCounter = voice.getModulatorNoteCounter();
         const int numMpeValues = voice.getPublishedNumMpeValues();
@@ -1354,6 +1374,9 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
         }
     });
     lastReadCounts = std::move (newReadCounts);  // Voices that stopped playing the sound are forgotten
+    for (size_t m = 0; m < modulatorRows.size(); ++m)
+        if (modulatorRows[m]->type == SourceHelpers::ModulatorType::adsr)
+            modulatorRows[m]->envelopeGraph.setDots (std::move (envelopeDots[m]));
     for (auto* row : modulatorRows)
         row->scope.advanceTime (now);
     for (auto* row : mpeRows)
@@ -1728,6 +1751,62 @@ void SoundEditorComponent::updateFromState()
     modulators.updateFromState (soundUUID, soundState, sampler.state.getProperty (SourceIDs::mpeEnabled, false));
     if (modulators.getIdealHeight() != modulators.getHeight())
         layoutParameters();
+}
+
+void SoundEditorComponent::updateModulatorScopes()
+{
+    if (modulators.isVisible())
+        modulators.updateScopes (sampler);
+    updateLiveGraphs();
+}
+
+void SoundEditorComponent::updateLiveGraphs()
+{
+    std::vector<EnvelopeGraphComponent::Dot> amplitudeDots, filterDots;
+    std::vector<FilterGraphComponent::Spectrum> spectra;
+    std::map<int, std::vector<float>> newSmoothedSpectra;
+    const int fftSize = 1 << fftOrder;
+    if (fftWindow.empty())
+    {
+        fftWindow.resize ((size_t) fftSize);
+        juce::dsp::WindowingFunction<float>::fillWindowingTables (fftWindow.data(), (size_t) fftSize, juce::dsp::WindowingFunction<float>::hann, false);
+        fftData.resize ((size_t) fftSize * 2);
+    }
+    static_assert (SourceSamplerVoice::analysisBufferSize >= 2 * (1 << fftOrder), "The FFT must only read the safe half of the voices' analysis buffer");
+
+    if (soundUUID.isNotEmpty())  // Nothing for "All sounds"
+    {
+        sampler.forEachVoicePlayingSound (soundUUID, [&] (int voiceIndex, const SourceSamplerVoice& voice)
+        {
+            const auto colour = SourceColours::voiceColour (voiceIndex);
+            const auto envelopes = voice.getPublishedEnvelopes();
+            amplitudeDots.push_back ({ colour, envelopes.noteSeconds, envelopes.envelopeReleaseSeconds, envelopes.amplitude });
+            filterDots.push_back ({ colour, envelopes.noteSeconds, envelopes.envelopeReleaseSeconds, envelopes.filter });
+
+            // Spectrum of the last fftSize samples before the filter (Hann window; a full scale sine is 0 dBFS)
+            const uint32_t count = voice.getAnalysisWriteCount();
+            std::fill (fftData.begin(), fftData.end(), 0.0f);
+            for (int i = 0; i < fftSize; ++i)
+                fftData[(size_t) i] = voice.getAnalysisSample (count - (uint32_t) fftSize + (uint32_t) i) * fftWindow[(size_t) i];
+            fft.performFrequencyOnlyForwardTransform (fftData.data(), true);
+            const int numBins = fftSize / 2 + 1;
+            auto previous = smoothedSpectra.find (voiceIndex);
+            std::vector<float> levels ((size_t) numBins);
+            for (int b = 0; b < numBins; ++b)
+            {
+                const float level = juce::Decibels::gainToDecibels (fftData[(size_t) b] / ((float) fftSize * 0.25f), -120.0f);
+                // Levels fall slowly so that the spectrum doesn't flicker
+                levels[(size_t) b] = previous != smoothedSpectra.end() && previous->second.size() == levels.size()
+                                         ? juce::jmax (level, previous->second[(size_t) b] - 3.0f) : level;
+            }
+            spectra.push_back ({ colour, levels, voice.getPublishedSampleRate() });
+            newSmoothedSpectra[voiceIndex] = std::move (levels);
+        });
+    }
+    smoothedSpectra = std::move (newSmoothedSpectra);  // Voices that stopped playing the sound are forgotten
+    amplitudeEnvelopeGraph.setDots (std::move (amplitudeDots));
+    filterEnvelopeGraph.setDots (std::move (filterDots));
+    filterGraph.setSpectra (std::move (spectra));
 }
 
 void SoundEditorComponent::updateGraphs (const juce::ValueTree& soundState)
