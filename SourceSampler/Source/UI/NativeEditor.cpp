@@ -315,7 +315,9 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     noteLayoutCombo.addItem ("Interleaved", NOTE_MAPPING_TYPE_INTERLEAVED + 1);
     noteLayoutCombo.addItem ("All", NOTE_MAPPING_TYPE_ALL + 1);
     // The layout used by the quick search and "Recompute layout" (the current mapping doesn't change)
-    noteLayoutCombo.onChange = [this] { sendAction (ACTION_SET_NOTE_LAYOUT_TYPE, { juce::String (noteLayoutCombo.getSelectedId() - 1) }); };
+    // A parameter of the quick search only (the layout of the sounds it adds, saved in the preset when applied)
+    noteLayoutCombo.setSelectedId (SourceDefaults::noteLayoutType + 1, juce::dontSendNotification);
+    noteLayoutCombo.setTooltip ("How the notes are mapped to the sounds that the quick search adds");
     querySoundsCard.addAndMakeVisible (noteLayoutCombo);
     replaceAllButton.onClick = [this] { runQuery (ACTION_REPLACE_EXISTING_SOUNDS_FROM_QUERY); };
     replaceAllButton.setTooltip ("Replace all sounds with sounds found with the query");
@@ -610,8 +612,6 @@ void SourceNativeEditor::updateFromState()
         moreVoicesButton.setEnabled (numVoices < SourceSamplerSynthesiser::maxNumVoices);
         voicesComponent.setTooltip (juce::String (numVoices) + " voices");
     }
-    if (! noteLayoutCombo.isPopupActive())
-        noteLayoutCombo.setSelectedId ((int) preset.getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType) + 1, juce::dontSendNotification);
     fxPanel.updateFromState (preset);
     searchPanel.updateFromState (preset);
 
@@ -685,6 +685,8 @@ void SourceNativeEditor::timerCallback()
     soundEditor.updateModulatorScopes();
     levelMeters.setLevels (sourceSampler.getOutputLevels());
     searchPanel.setPreviewState ((int) sourceSampler.getPreviewState());
+    if (searchPanel.isShowing())
+        searchPanel.updatePlayingPreviews (sourceSampler.getPlayingPreviews());
 
     queryLoadingIndicator.setActive (sourceSampler.isQueryingSounds());
 }

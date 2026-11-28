@@ -115,6 +115,27 @@ public:
             expectEquals (TestUtils::rms (f.process ({}, 2)), 0.0f);
         }
 
+        beginTest ("Previews publish the samples they play (for the search map)");
+        {
+            Fixture f;
+            const auto file = TestUtils::writeSineWav (f.tmp.folder.getChildFile ("preview-123_456-lq.wav"), 440.0, 1.0, sampleRate);
+            expect (f.sampler.getPlayingPreviews().empty());
+            f.sampler.playHoverPreview (file.getFullPathName());
+            f.process ({}, 8);
+            const auto playing = f.sampler.getPlayingPreviews();
+            expectEquals ((int) playing.size(), 1);
+            if (! playing.empty())
+            {
+                expectEquals (playing[0].fileName, juce::String ("preview-123_456-lq.wav"));
+                const auto count = playing[0].scope->count.load();
+                expectGreaterThan ((int) count, 0);
+                float peak = 0.0f;
+                for (uint32_t k = 1; k <= 256; ++k)
+                    peak = juce::jmax (peak, std::abs (playing[0].scope->getSample (count - k)));
+                expectGreaterThan (peak, 0.1f);
+            }
+        }
+
         beginTest ("Note layouts are re-applied to all sounds");
         {
             Fixture f;

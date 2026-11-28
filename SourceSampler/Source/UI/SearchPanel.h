@@ -18,6 +18,7 @@
 #include "SourceLookAndFeel.h"
 #include "SoundMapComponent.h"
 #include "FreesoundSearch.h"
+#include "SourceSampler.h"
 #include "AcousticFilterComponent.h"
 #include "FreesoundLogo.h"
 #include "CustomFilterComponent.h"
@@ -35,6 +36,8 @@ public:
     void updateFromState (const juce::ValueTree& presetState);
     /** Shows the state of the preview of the selected sound (loading, playing, failed). */
     void setPreviewState (int state);  // SourceSampler::PreviewState
+    /** Shows the previews being played in the map (their level and waveform). Call it periodically. */
+    void updatePlayingPreviews (const std::vector<SourceSampler::PlayingPreview>& previews);
 
     void resized() override;
 
@@ -87,6 +90,7 @@ private:
     std::set<int> soundIdsInPreset;
     int selectedIndex = -1;
     std::set<int> selection;
+    std::map<juce::String, int> resultIndexByPreviewFile;  // "preview-<name in the preview URL>" -> result index
     juce::Random random;
     void sendAddSound (const FreesoundSearchResult& result);  // ACTION_ADD_SOUND (without laying out the notes)
     bool mapVisible = true;

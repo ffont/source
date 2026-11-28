@@ -365,7 +365,7 @@ void WaveformComponent::paint (juce::Graphics& g)
         const float bottom = midY - juce::jlimit (-1.0f, 0.0f, minV) * h * 0.48f;
         path.addRectangle ((float) x, top, 1.0f, juce::jmax (1.0f, bottom - top));
     }
-    g.setColour (SourceColours::accent.withAlpha (0.85f));
+    g.setColour (waveformColour.withAlpha (0.85f));
     g.fillPath (path);
 
     // Start/end markers (green, handles at the top pointing inwards) and loop markers (blue, handles at the bottom)
@@ -423,7 +423,7 @@ void WaveformComponent::paint (juce::Graphics& g)
         const float overviewY = h - 3.0f;
         g.setColour (SourceColours::control);
         g.fillRect (0.0f, overviewY, w, 3.0f);
-        g.setColour (SourceColours::accent);
+        g.setColour (waveformColour);
         g.fillRect (viewStart * w, overviewY, (viewEnd - viewStart) * w, 3.0f);
     }
 }
@@ -1808,6 +1808,19 @@ void SoundEditorComponent::updateFromState()
                                                         : control->getInfo().defaultValue);
         updateGraphs (firstSound);
         return;
+    }
+
+    // The waveform in the colour of the sound (its position in the preset, as in the list of sounds and the keyboard)
+    {
+        int soundIndex = 0;
+        for (const auto& child : soundState.getParent())
+        {
+            if (child == soundState)
+                break;
+            if (child.hasType (SourceIDs::SOUND))
+                soundIndex += 1;
+        }
+        waveform.setWaveformColour (SourceColours::voiceColour (soundIndex));
     }
 
     // Title and details

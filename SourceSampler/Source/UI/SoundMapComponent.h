@@ -35,6 +35,17 @@ public:
     /** Sounds selected to be added to the preset together (drawn with an accent ring). */
     void setMultiSelection (std::set<int> indices);
     void setHighlightedIds (std::set<int> ids);  // e.g. sounds already in the preset
+    /** Sounds being played (previews): their circle's opacity follows the level, and their waveform is drawn as a
+        circular oscilloscope around the circle. */
+    struct PlayingSound
+    {
+        int index = -1;
+        float level = 0.0f;          // RMS of the last samples
+        std::vector<float> samples;  // Last samples (oldest first)
+    };
+    void setPlayingSounds (std::vector<PlayingSound> sounds);
+    /** Repaints the map for its subtle animations (call it periodically while the map is visible). */
+    void advanceAnimations();
     void resetView();
 
     std::function<void (int index)> onSoundClicked;
@@ -72,6 +83,7 @@ private:
     std::shared_ptr<const std::vector<FreesoundSearchResult>> results;
     int selectedIndex = -1, hoverIndex = -1;
     std::set<int> multiSelection;
+    std::vector<PlayingSound> playingSounds;
     static constexpr int longPressMs = 500;
     std::set<int> highlightedIds;
     juce::TextButton stopAllButton { "Stop all sounds" };
