@@ -1,8 +1,8 @@
 # Builds the Linux (standalone app, VST3 and LV2 for x86_64 and arm64) and Windows (standalone app and VST3 for x64)
 # versions of SourceSampler and attaches the zip files to the GitHub release. Runs when a release is published
-# (make_release.sh creates the release with the macOS builds). Pushes that change the code are also built (but not
-# released). It can also be run manually: to build a branch, or to add builds to an existing release (e.g. a platform
-# that was added after the release was made), choosing the platforms to build.
+# (make_release.sh creates the release with the macOS builds). It can also be run manually: to build a branch (e.g. to
+# check the Linux and Windows builds before a release), or to add builds to an existing release (e.g. a platform that
+# was added after the release was made), choosing the platforms to build.
 #
 # The Freesound API key is read from the FREESOUND_API_KEY repository secret (without it, searching Freesound won't
 # work in these builds).
@@ -14,11 +14,6 @@ name: Linux and Windows release builds
 on:
   release:
     types: [published]
-  push:
-    # Also build (without releasing) when the code changes, so build problems show up before a release
-    paths:
-      - "SourceSampler/**"
-      - ".github/workflows/linux-release.yml"
   workflow_dispatch:
     inputs:
       tag:
