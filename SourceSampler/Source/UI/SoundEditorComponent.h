@@ -335,9 +335,11 @@ private:
     EnvelopeGraphComponent amplitudeEnvelopeGraph, filterEnvelopeGraph;
     void updateGraphs (const juce::ValueTree& soundState);
     void updateLiveGraphs();
-    static constexpr int fftOrder = 11;  // 2048 samples
-    juce::dsp::FFT fft { fftOrder };
-    std::vector<float> fftWindow, fftData;
+    /** Zero padding of the spectra in the filter graph (a power of two; 1 = none): the window of
+        SpectrumAnalyser::windowSize samples is padded to that many times its size before the FFT, so the curve has
+        more points (smoother at low frequencies). */
+    static constexpr int spectrumZeroPaddingFactor = 4;
+    SpectrumAnalyser spectrumAnalyser { spectrumZeroPaddingFactor };
     std::map<int, std::vector<float>> smoothedSpectra;  // Per voice index (levels fall slowly)
     juce::Component parametersContent;
     juce::Viewport parametersViewport;

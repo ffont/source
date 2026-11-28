@@ -1765,14 +1765,7 @@ void SoundEditorComponent::updateLiveGraphs()
     std::vector<EnvelopeGraphComponent::Dot> amplitudeDots, filterDots;
     std::vector<FilterGraphComponent::Spectrum> spectra;
     std::map<int, std::vector<float>> newSmoothedSpectra;
-    const int fftSize = 1 << fftOrder;
-    if (fftWindow.empty())
-    {
-        fftWindow.resize ((size_t) fftSize);
-        juce::dsp::WindowingFunction<float>::fillWindowingTables (fftWindow.data(), (size_t) fftSize, juce::dsp::WindowingFunction<float>::hann, false);
-        fftData.resize ((size_t) fftSize * 2);
-    }
-    static_assert (SourceSamplerVoice::analysisBufferSize >= 2 * (1 << fftOrder), "The FFT must only read the safe half of the voices' analysis buffer");
+    static_assert (SourceSamplerVoice::analysisBufferSize >= 2 * SpectrumAnalyser::windowSize, "The FFT must only read the safe half of the voices' analysis buffer");
 
     if (soundUUID.isNotEmpty())  // Nothing for "All sounds"
     {
@@ -1783,22 +1776,15 @@ void SoundEditorComponent::updateLiveGraphs()
             amplitudeDots.push_back ({ colour, envelopes.noteSeconds, envelopes.envelopeReleaseSeconds, envelopes.amplitude });
             filterDots.push_back ({ colour, envelopes.noteSeconds, envelopes.envelopeReleaseSeconds, envelopes.filter });
 
-            // Spectrum of the last fftSize samples before the filter (Hann window; a full scale sine is 0 dBFS)
+            // Spectrum of the last samples before the filter
             const uint32_t count = voice.getAnalysisWriteCount();
-            std::fill (fftData.begin(), fftData.end(), 0.0f);
-            for (int i = 0; i < fftSize; ++i)
-                fftData[(size_t) i] = voice.getAnalysisSample (count - (uint32_t) fftSize + (uint32_t) i) * fftWindow[(size_t) i];
-            fft.performFrequencyOnlyForwardTransform (fftData.data(), true);
-            const int numBins = fftSize / 2 + 1;
+            std::vector<float> levels;
+            spectrumAnalyser.compute ([&] (int i) { return voice.getAnalysisSample (count - (uint32_t) SpectrumAnalyser::windowSize + (uint32_t) i); }, levels);
+            // Levels fall slowly so that the spectrum doesn't flicker
             auto previous = smoothedSpectra.find (voiceIndex);
-            std::vector<float> levels ((size_t) numBins);
-            for (int b = 0; b < numBins; ++b)
-            {
-                const float level = juce::Decibels::gainToDecibels (fftData[(size_t) b] / ((float) fftSize * 0.25f), -120.0f);
-                // Levels fall slowly so that the spectrum doesn't flicker
-                levels[(size_t) b] = previous != smoothedSpectra.end() && previous->second.size() == levels.size()
-                                         ? juce::jmax (level, previous->second[(size_t) b] - 3.0f) : level;
-            }
+            if (previous != smoothedSpectra.end() && previous->second.size() == levels.size())
+                for (size_t b = 0; b < levels.size(); ++b)
+                    levels[b] = juce::jmax (levels[b], previous->second[b] - 3.0f);
             spectra.push_back ({ colour, levels, voice.getPublishedSampleRate() });
             newSmoothedSpectra[voiceIndex] = std::move (levels);
         });

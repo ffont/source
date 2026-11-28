@@ -9,6 +9,7 @@
 #include <JuceHeader.h>
 #include "UI/SoundMapComponent.h"
 #include "UI/SearchPanel.h"
+#include "UI/SoundGraphs.h"
 #include "SourceSampler.h"
 #include "TestUtils.h"
 
@@ -170,5 +171,59 @@ public:
 };
 
 
+
+/** Time taken by the spectra of the filter graph (FFT per voice and drawing), for several zero padding factors.
+    Logs the times (run "SourceSamplerTests 'Spectrum performance'" on a Release build for meaningful numbers). */
+class SpectrumPerformanceTests : public juce::UnitTest
+{
+public:
+    SpectrumPerformanceTests() : juce::UnitTest ("Spectrum performance", "Source") {}
+
+    void runTest() override
+    {
+        beginTest ("FFT and drawing of the spectra");
+        juce::Random random (1);
+        std::vector<float> signal ((size_t) SpectrumAnalyser::windowSize);
+        for (auto& sample : signal)
+            sample = random.nextFloat() * 2.0f - 1.0f;
+
+        for (int factor : { 1, 2, 4, 8 })
+        {
+            SpectrumAnalyser analyser (factor);
+            std::vector<float> levels;
+            constexpr int numRuns = 200;
+            const double start = juce::Time::getMillisecondCounterHiRes();
+            for (int run = 0; run < numRuns; ++run)
+                analyser.compute ([&] (int i) { return signal[(size_t) i]; }, levels);
+            const double fftMs = (juce::Time::getMillisecondCounterHiRes() - start) / numRuns;
+            expectEquals ((int) levels.size(), SpectrumAnalyser::windowSize * factor / 2 + 1);
+
+            // Drawing the filter graph (at the size it has on the iPad, 2x scale) with 1 and 16 spectra
+            for (int numSpectra : { 1, 16 })
+            {
+                FilterGraphComponent graph;
+                graph.setSize (300, 96);
+                std::vector<FilterGraphComponent::Spectrum> spectra;
+                for (int v = 0; v < numSpectra; ++v)
+                    spectra.push_back ({ SourceColours::voiceColour (v), levels, 48000.0 });
+                graph.setSpectra (spectra);
+                juce::Image image (juce::Image::ARGB, 600, 192, true);
+                constexpr int numPaints = 50;
+                const double paintStart = juce::Time::getMillisecondCounterHiRes();
+                for (int run = 0; run < numPaints; ++run)
+                {
+                    juce::Graphics g (image);
+                    g.addTransform (juce::AffineTransform::scale (2.0f));
+                    graph.paintEntireComponent (g, false);
+                }
+                const double paintMs = (juce::Time::getMillisecondCounterHiRes() - paintStart) / numPaints;
+                logMessage ("Zero padding x" + juce::String (factor) + ": FFT " + juce::String (fftMs, 3) + " ms per voice, drawing with "
+                            + juce::String (numSpectra) + " spectra " + juce::String (paintMs, 3) + " ms");
+            }
+        }
+    }
+};
+
 static SoundMapTests soundMapTests;
 static SearchPanelTests searchPanelTests;
+static SpectrumPerformanceTests spectrumPerformanceTests;

@@ -18,6 +18,48 @@
 #include "helpers_source.h"
 
 
+/** Spectrum (level in dBFS of each FFT bin) of a window of windowSize samples (Hann window, so that a full scale
+    sine is 0 dBFS). The window is zero-padded to windowSize * zeroPaddingFactor samples before the FFT: this doesn't add
+    frequency resolution, but gives more bins (closer together), so the spectrum is drawn with a smoother shape. */
+class SpectrumAnalyser
+{
+public:
+    static constexpr int windowSize = 2048;
+
+    /** zeroPaddingFactor: a power of two (1 = no padding). */
+    explicit SpectrumAnalyser (int zeroPaddingFactor)
+        : fft (juce::roundToInt (std::log2 ((double) windowSize * juce::jmax (1, zeroPaddingFactor)))),
+          window ((size_t) windowSize),
+          data ((size_t) fft.getSize() * 2)
+    {
+        jassert (juce::isPowerOfTwo (zeroPaddingFactor));
+        juce::dsp::WindowingFunction<float>::fillWindowingTables (window.data(), (size_t) windowSize, juce::dsp::WindowingFunction<float>::hann, false);
+    }
+
+    int getNumBins() const { return fft.getSize() / 2 + 1; }
+
+    /** Computes the levels of the windowSize samples given by getSample (index 0 is the oldest). The result has
+        getNumBins() values, from 0 Hz to half the sample rate. */
+    template <typename GetSample>
+    void compute (GetSample&& getSample, std::vector<float>& levels)
+    {
+        std::fill (data.begin(), data.end(), 0.0f);
+        for (int i = 0; i < windowSize; ++i)
+            data[(size_t) i] = getSample (i) * window[(size_t) i];
+        fft.performFrequencyOnlyForwardTransform (data.data(), true);
+        levels.resize ((size_t) getNumBins());
+        // The Hann window halves the amplitude: a sine of amplitude A gives A * windowSize / 4 (padding doesn't change it)
+        const float scale = 1.0f / ((float) windowSize * 0.25f);
+        for (size_t b = 0; b < levels.size(); ++b)
+            levels[b] = juce::Decibels::gainToDecibels (data[b] * scale, -120.0f);
+    }
+
+private:
+    juce::dsp::FFT fft;
+    std::vector<float> window, data;
+};
+
+
 /** Frequency response of the filter (log frequency axis, 20 Hz - 20 kHz). Drag the point to change the cutoff
     (horizontally) and the resonance (vertically, relative to where the drag starts; the point is drawn on the curve,
     whose peak grows with the resonance). Double-click to reset both. */
@@ -90,22 +132,35 @@ public:
             const double hzPerBin = spectrum.sampleRate * 0.5 / (double) (numBins - 1);
             juce::Path path;
             const int numColumns = juce::jmax (2, (int) plot.getWidth() / 2);
-            for (int i = 0; i < numColumns; ++i)
+            for (int i = 0; i <= numColumns; ++i)
             {
-                // Highest level of the bins in the column
-                const float x0 = plot.getX() + plot.getWidth() * (float) i / (float) numColumns;
-                const float x1 = plot.getX() + plot.getWidth() * (float) (i + 1) / (float) numColumns;
-                const int firstBin = juce::jlimit (0, numBins - 1, (int) std::floor (frequencyForX (x0) / hzPerBin));
-                const int lastBin = juce::jlimit (firstBin, numBins - 1, (int) std::ceil (frequencyForX (x1) / hzPerBin));
+                // Where several bins fall in a column (high frequencies): the highest level of those bins. Where a bin
+                // is wider than a column (low frequencies, the axis is logarithmic): interpolated between the levels
+                // of the two closest bins, so that the spectrum doesn't look like a staircase.
+                const float x = plot.getX() + plot.getWidth() * (float) i / (float) numColumns;
+                const double binFrom = frequencyForX (x - plot.getWidth() * 0.5f / (float) numColumns) / hzPerBin;
+                const double binTo = frequencyForX (x + plot.getWidth() * 0.5f / (float) numColumns) / hzPerBin;
                 float level = spectrumFloorDb;
-                for (int b = firstBin; b <= lastBin; ++b)
-                    level = juce::jmax (level, spectrum.binLevels[(size_t) b]);
+                if (binTo - binFrom >= 1.0)
+                {
+                    const int first = juce::jlimit (0, numBins - 1, (int) std::ceil (binFrom));
+                    const int last = juce::jlimit (first, numBins - 1, (int) std::floor (binTo));
+                    for (int b = first; b <= last; ++b)
+                        level = juce::jmax (level, spectrum.binLevels[(size_t) b]);
+                }
+                else
+                {
+                    const double bin = juce::jlimit (0.0, (double) (numBins - 1), frequencyForX (x) / hzPerBin);
+                    const int below = juce::jmin ((int) bin, numBins - 2);
+                    const float fraction = (float) (bin - below);
+                    level = spectrum.binLevels[(size_t) below] * (1.0f - fraction) + spectrum.binLevels[(size_t) below + 1] * fraction;
+                }
                 const float y = juce::jmap (juce::jlimit (spectrumFloorDb, 0.0f, level), spectrumFloorDb, 0.0f, plot.getBottom(), plot.getY());
                 if (i == 0)
-                    path.startNewSubPath (plot.getX(), y);
-                path.lineTo ((x0 + x1) * 0.5f, y);
+                    path.startNewSubPath (x, y);
+                else
+                    path.lineTo (x, y);
             }
-            path.lineTo (plot.getRight(), path.getCurrentPosition().y);
             juce::Path area (path);
             area.lineTo (plot.getRight(), plot.getBottom());
             area.lineTo (plot.getX(), plot.getBottom());
