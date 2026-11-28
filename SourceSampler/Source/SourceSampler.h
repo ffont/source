@@ -348,9 +348,9 @@ private:
         juce::AudioTransportSource transport;
         double startTime = 0.0;
         juce::String fileName;  // Message thread
-        PreviewScope scope;
+        std::unique_ptr<PreviewScope> scope = std::make_unique<PreviewScope>();  // On the heap: the sampler is kept small
     };
-    PreviewScope mainPreviewScope;
+    std::unique_ptr<PreviewScope> mainPreviewScope = std::make_unique<PreviewScope>();
     std::array<HoverPreview, 10> hoverPreviews;
     juce::AudioBuffer<float> hoverPreviewBuffer;  // Audio thread
     DownloadPool::CancelFlag hoverPreviewDownloadsCancelFlag = DownloadPool::makeCancelFlag();

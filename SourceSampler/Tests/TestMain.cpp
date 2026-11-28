@@ -11,11 +11,21 @@
 #include <JuceHeader.h>
 
 
+/** Prints the progress of the tests to the standard output (JUCE's runner writes it to the debugger output on Windows,
+    so a crash in CI wouldn't show which test was running). */
+class StdoutTestRunner : public juce::UnitTestRunner
+{
+    void logMessage (const juce::String& message) override
+    {
+        std::cout << message << std::endl;
+    }
+};
+
 int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI juceInitialiser;  // Message manager is needed (state changes happen in the message thread)
 
-    juce::UnitTestRunner runner;
+    StdoutTestRunner runner;
     runner.setAssertOnFailure (false);
     if (argc > 1)
         runner.runTestsWithName (argv[1]);  // NOTE: assumes test names are unique
