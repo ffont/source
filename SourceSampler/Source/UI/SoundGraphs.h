@@ -67,6 +67,7 @@ class FilterGraphComponent : public juce::Component,
                              public juce::SettableTooltipClient
 {
 public:
+    void setAccentColour (juce::Colour colour) { accentColour = colour; repaint(); }
     FilterGraphComponent()
     {
         setViewportIgnoreDragFlag (true);  // Dragging the point must not scroll the parameters panel
@@ -188,9 +189,9 @@ public:
         fill.lineTo (plot.getRight(), plot.getBottom());
         fill.lineTo (plot.getX(), plot.getBottom());
         fill.closeSubPath();
-        g.setColour (SourceColours::accent.withAlpha (0.18f));
+        g.setColour (accentColour.withAlpha (0.18f));
         g.fillPath (fill);
-        g.setColour (SourceColours::accent);
+        g.setColour (accentColour);
         g.strokePath (curve, juce::PathStrokeType (1.8f));
 
         // Handle: x = cutoff, y = resonance
@@ -294,6 +295,7 @@ private:
     static constexpr float minDb = -48.0f, maxDb = 24.0f;
     static constexpr float spectrumFloorDb = -90.0f;
     std::vector<Spectrum> spectra;
+    juce::Colour accentColour = SourceColours::accent;
     static constexpr double displaySampleRate = 48000.0;
     float cutoff = defaultCutoff, resonance = 0.0f;
     bool dragging = false;
@@ -306,6 +308,7 @@ private:
 class EnvelopeGraphComponent : public juce::Component
 {
 public:
+    void setAccentColour (juce::Colour colour) { accentColour = colour; repaint(); }
     void setValues (float newAttack, float newDecay, float newSustain, float newRelease)
     {
         if (newAttack == attack && newDecay == decay && newSustain == sustain && newRelease == release)
@@ -361,7 +364,7 @@ public:
         fill.lineTo (plot.getRight(), plot.getBottom());
         fill.lineTo (plot.getX(), plot.getBottom());
         fill.closeSubPath();
-        g.setColour (SourceColours::accent.withAlpha (0.18f));
+        g.setColour (accentColour.withAlpha (0.18f));
         g.fillPath (fill);
 
         // Segment boundaries (note on, end of attack and decay, note off)
@@ -369,7 +372,7 @@ public:
         for (float t : { attack, attack + decay, releaseTime })
             g.drawVerticalLine ((int) xFor (t), plot.getY(), plot.getBottom());
 
-        g.setColour (SourceColours::accent);
+        g.setColour (accentColour);
         g.strokePath (curve, juce::PathStrokeType (1.8f));
 
         // Notes being played
@@ -396,4 +399,5 @@ private:
     float attack = 0.01f, decay = 0.0f, sustain = 1.0f, release = 0.01f;
     std::vector<Dot> dots;
     juce::String label;
+    juce::Colour accentColour = SourceColours::accent;
 };

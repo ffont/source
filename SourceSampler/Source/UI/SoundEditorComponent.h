@@ -106,6 +106,7 @@ public:
     /** The label only takes the width of its text (for controls outside the parameter columns). */
     void setCompactLabel (bool shouldBeCompact) { compactLabel = shouldBeCompact; resized(); }
     static bool isKnobParameter (const juce::String& name);
+    void setAccentColour (juce::Colour colour);
     static bool isEnvelopeTimeParameter (const juce::String& name);
 
     void resized() override;
@@ -374,6 +375,8 @@ private:
     FilterGraphComponent filterGraph;
     EnvelopeGraphComponent amplitudeEnvelopeGraph, filterEnvelopeGraph;
     void updateGraphs (const juce::ValueTree& soundState);
+    void setAccentColour (juce::Colour colour);
+    juce::Colour accentColour = SourceColours::accent;
     void updateLiveGraphs();
     /** Zero padding of the spectra in the filter graph (a power of two; 1 = none): the window of
         SpectrumAnalyser::windowSize samples is padded to that many times its size before the FFT, so the curve has
