@@ -451,7 +451,7 @@ static juce::String getDisplayNameForParameter (const juce::String& name)
 {
     static const std::map<juce::String, juce::String> names {
         { "launchMode", "Launch mode" }, { "startPosition", "Start" }, { "endPosition", "End" },
-        { "loopStartPosition", "Loop start" }, { "loopEndPosition", "Loop end" }, { "loopXFadeNSamples", "Loop x-fade" },
+        { "loopStartPosition", "Loop start" }, { "loopEndPosition", "Loop end" }, { "loopXFadeNSamples", "X-fade" },
         { "reverse", "Reverse" }, { "noteMappingMode", "Note mapping" }, { "numSlices", "Num slices" },
         { "playheadPosition", "Playhead" }, { "freezePlayheadSpeed", "Freeze speed" }, { "filterCutoff", "Cutoff" },
         { "filterRessonance", "Resonance" }, { "filterKeyboardTracking", "KB tracking" }, { "filterAttack", "Attack" },
@@ -571,7 +571,8 @@ void ParameterControl::resized()
         slider->setBounds (b);
         return;
     }
-    label.setBounds (b.removeFromLeft (96));
+    const int textWidth = juce::roundToInt (juce::GlyphArrangement::getStringWidth (label.getFont(), label.getText())) + 12;
+    label.setBounds (b.removeFromLeft (compactLabel ? textWidth : juce::jmin (96, juce::roundToInt ((float) getWidth() * 0.45f))));
     if (slider != nullptr)        slider->setBounds (b);
     else if (comboBox != nullptr) comboBox->setBounds (b.withSizeKeepingCentre (b.getWidth(), 20));
     else if (toggle != nullptr)   toggle->setBounds (b.removeFromLeft (30));
@@ -1512,13 +1513,23 @@ namespace
     const std::vector<std::pair<juce::String, juce::StringArray>>& getParameterGroups()
     {
         static const std::vector<std::pair<juce::String, juce::StringArray>> groups {
-            { "Playback",  { "launchMode", "startPosition", "endPosition", "loopStartPosition", "loopEndPosition", "loopXFadeNSamples", "reverse", "playheadPosition", "freezePlayheadSpeed",
-                             "noteMappingMode", "numSlices", "midiChannel" } },
+            { "Playback",  { "launchMode", "reverse", "startPosition", "endPosition", "loopStartPosition", "loopEndPosition", "loopXFadeNSamples",
+                             "playheadPosition", "freezePlayheadSpeed", "noteMappingMode", "numSlices" } },
             { "Pitch",     { "pitch", "pitchShift", "pitchBendRangeUp", "pitchBendRangeDown", "timeStretch" } },
             { "Filter",    { "filterCutoff", "filterRessonance", "filterKeyboardTracking", "filterAttack", "filterDecay", "filterSustain", "filterRelease", "filterADSR2CutoffAmt" } },
             { "Amplitude", { "gain", "pan", "attack", "decay", "sustain", "release", "velSensitivity" } },
         };
         return groups;
+    }
+
+    /** Controls shown side by side in one row: the first one and the fraction of the row it takes. */
+    const std::map<juce::String, std::pair<juce::String, float>>& getControlPairs()
+    {
+        static const std::map<juce::String, std::pair<juce::String, float>> pairs {
+            { "launchMode", { "reverse", 0.68f } },
+            { "noteMappingMode", { "numSlices", 0.5f } },
+        };
+        return pairs;
     }
 
     bool isWaveformMarkerParameter (const juce::String& name)
@@ -1628,6 +1639,18 @@ SoundEditorComponent::SoundEditorComponent (SourceSampler& s, SourceActionSender
         }
         groups.push_back (std::move (group));
     }
+    // The MIDI channel is shown next to the title, the x-fade below the waveform (in the Playback group for all sounds)
+    if (auto* info = findSoundParameterInfo ("midiChannel"))
+    {
+        midiChannelControl = parameterControls.add (new ParameterControl (*info, [this] (const SoundParameterInfo& i, float v) { parameterChanged (i, v); }));
+        midiChannelControl->setCompactLabel (true);
+        addAndMakeVisible (midiChannelControl);
+        grouped.add ("midiChannel");
+    }
+    for (auto* control : parameterControls)
+        if (juce::String (control->getInfo().name) == "loopXFadeNSamples")
+            xFadeControl = control;
+
     Group other;
     other.name = "Other";
     for (const auto& info : getSoundParametersInfo())
@@ -1719,8 +1742,26 @@ void SoundEditorComponent::updateFromState()
             control->setVisible (allSounds);
             layoutChanged = true;
         }
+    // X-fade: below the waveform (only in loop mode, the only one that crossfades), or in the Playback group for all sounds
+    if (xFadeControl != nullptr)
+    {
+        auto reference = allSounds ? sampler.state.getChildWithName (SourceIDs::PRESET).getChildWithName (SourceIDs::SOUND) : soundState;
+        const int mode = reference.isValid() ? (int) reference.getProperty (SourceIDs::launchMode, 0) : 0;
+        juce::Component* parent = allSounds ? &parametersContent : static_cast<juce::Component*> (this);
+        const bool visible = allSounds || mode == LAUNCH_MODE_LOOP;
+        if (xFadeControl->getParentComponent() != parent || xFadeControl->isVisible() != visible)
+        {
+            parent->addChildComponent (xFadeControl);
+            xFadeControl->setVisible (visible);
+            xFadeControl->setCompactLabel (! allSounds);
+            layoutChanged = true;
+        }
+    }
     if (layoutChanged)
+    {
+        resized();
         layoutParameters();
+    }
 
     if (allSounds)
     {
@@ -1894,7 +1935,13 @@ void SoundEditorComponent::paint (juce::Graphics& g)
 void SoundEditorComponent::resized()
 {
     auto b = getLocalBounds().reduced (10);
-    titleLabel.setBounds (b.removeFromTop (24));
+    auto titleRow = b.removeFromTop (24);
+    if (midiChannelControl != nullptr)
+    {
+        midiChannelControl->setBounds (titleRow.removeFromRight (juce::jmin (210, titleRow.getWidth() / 3)).withSizeKeepingCentre (juce::jmin (210, titleRow.getWidth() / 3), 22));
+        titleRow.removeFromRight (8);
+    }
+    titleLabel.setBounds (titleRow);
     detailsLabel.setBounds (b.removeFromTop (18));
     b.removeFromTop (6);
     if (soundUUID.isNotEmpty())
@@ -1905,6 +1952,9 @@ void SoundEditorComponent::resized()
         rootNoteLabel.setBounds (rootRow.removeFromLeft (96));
         rootNoteSlider.setBounds (rootRow.removeFromLeft (130));
         similarButton.setBounds (rootRow.removeFromRight (28));
+        rootRow.removeFromRight (10);
+        if (xFadeControl != nullptr && xFadeControl->getParentComponent() == this)
+            xFadeControl->setBounds (rootRow.removeFromRight (juce::jmin (260, rootRow.getWidth() / 2)));
         rootRow.removeFromLeft (12);
         addSliceButton.setBounds (rootRow.removeFromLeft (juce::jmin (rootRow.getWidth(), 84)));
         rootRow.removeFromLeft (4);
@@ -1939,7 +1989,7 @@ void SoundEditorComponent::layoutParameters()
         for (size_t c = 0; c < group.controls.size(); ++c)
         {
             auto* control = group.controls[c];
-            if (! control->isVisible())
+            if (! control->isVisible() || control->getParentComponent() != &parametersContent)
                 continue;
             if (auto it = group.graphsBefore.find (control->getInfo().name); it != group.graphsBefore.end())
             {
@@ -1950,17 +2000,30 @@ void SoundEditorComponent::layoutParameters()
             {
                 // Consecutive knobs go in a row (cells of a quarter of the column, so that all knobs have the same size)
                 const int cellWidth = juce::jmax (1, (columnWidth - 12) / 4);
-                int numInRow = 0;
-                // (a control with a graph above it starts a new row)
+                // (a control with a graph above it starts a new row; rows with fewer knobs are centred)
                 auto startsRow = [&group] (ParameterControl* other) { return group.graphsBefore.count (other->getInfo().name) > 0; };
-                while (c < group.controls.size() && group.controls[c]->isKnob() && (numInRow == 0 || (numInRow < 4 && ! startsRow (group.controls[c]))))
-                {
-                    group.controls[c]->setBounds (x + numInRow * cellWidth, y, cellWidth, knobRowHeight);
-                    ++numInRow;
-                    ++c;
-                }
+                size_t end = c;
+                while (end < group.controls.size() && group.controls[end]->isKnob() && (end == c || (end - c < 4 && ! startsRow (group.controls[end]))))
+                    ++end;
+                const int numInRow = (int) (end - c);
+                const int rowX = x + ((columnWidth - 12) - numInRow * cellWidth) / 2;
+                for (int k = 0; k < numInRow; ++k)
+                    group.controls[c + (size_t) k]->setBounds (rowX + k * cellWidth, y, cellWidth, knobRowHeight);
+                c = end;
                 --c;  // The for loop moves to the control after the row
                 y += knobRowHeight + 4;
+                continue;
+            }
+            // Two controls side by side
+            const auto& pairs = getControlPairs();
+            if (auto pair = pairs.find (control->getInfo().name); pair != pairs.end() && c + 1 < group.controls.size()
+                && juce::String (group.controls[c + 1]->getInfo().name) == pair->second.first && group.controls[c + 1]->isVisible())
+            {
+                const int firstWidth = juce::roundToInt ((float) (columnWidth - 12) * pair->second.second);
+                control->setBounds (x, y, firstWidth - 6, rowHeight);
+                group.controls[c + 1]->setBounds (x + firstWidth, y, columnWidth - 12 - firstWidth, rowHeight);
+                ++c;
+                y += rowHeight;
                 continue;
             }
             control->setBounds (x, y, columnWidth - 12, rowHeight);

@@ -19,6 +19,8 @@
 #include "SoundMapComponent.h"
 #include "FreesoundSearch.h"
 #include "AcousticFilterComponent.h"
+#include "FreesoundLogo.h"
+#include "CustomFilterComponent.h"
 
 
 class SearchPanel : public juce::Component,
@@ -82,6 +84,7 @@ private:
 
     // Search controls
     CardComponent searchCard;
+    FreesoundLogo freesoundLogo;
     juce::TextEditor queryEditor;
     juce::TextButton searchButton { "Search" };
     juce::Label licenseLabel, durationLabel, durationToLabel, maxResultsLabel, statusLabel;
@@ -90,6 +93,11 @@ private:
     juce::TextButton listViewButton { "List" }, mapViewButton { "Map" };
     juce::OwnedArray<AcousticFilterComponent> acousticFilters;
     int layoutAcousticFilters (juce::Rectangle<int> area, bool apply);  // Returns the height used
+    // Filters on any field (added with "Add filter")
+    juce::OwnedArray<CustomFilterComponent> customFilters;
+    juce::TextButton addFilterButton { "+ Add filter" };
+    void addCustomFilter (const FreesoundCustomFilter& filter);
+    int layoutCustomFilters (juce::Rectangle<int> area, bool apply);  // Returns the height used (including the add button)
 
     // Results
     juce::TableListBox table;

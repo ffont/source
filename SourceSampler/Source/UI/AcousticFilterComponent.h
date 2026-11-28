@@ -38,11 +38,24 @@ public:
     FreesoundSearchOptions::Level getLevel() const { return level; }
     void setLevel (FreesoundSearchOptions::Level newLevel) { level = newLevel; repaint(); }
 
+    /** Narrower than this, the name goes above the squares (and the component needs getHeightForWidth). */
+    static bool isStackedAtWidth (int width) { return width < preferredWidth; }
+    static int getHeightForWidth (int width) { return isStackedAtWidth (width) ? squareSize + 17 : squareSize + 6; }
+
     void paint (juce::Graphics& g) override
     {
         g.setColour (level == FreesoundSearchOptions::Level::any ? SourceColours::dimText : SourceColours::text);
-        g.setFont (juce::Font (juce::FontOptions (getLabelWidth() < labelWidth ? 11.0f : 12.0f)));
-        g.drawText (name.substring (0, 1).toUpperCase() + name.substring (1), getLocalBounds().withWidth (getLabelWidth() - 2), juce::Justification::centredLeft, true);
+        const auto label = name.substring (0, 1).toUpperCase() + name.substring (1);
+        if (isStackedAtWidth (getWidth()))
+        {
+            g.setFont (juce::Font (juce::FontOptions (11.0f)));
+            g.drawText (label, getLocalBounds().removeFromTop (14), juce::Justification::centred, true);
+        }
+        else
+        {
+            g.setFont (juce::Font (juce::FontOptions (getLabelWidth() < labelWidth ? 11.0f : 12.0f)));
+            g.drawText (label, getLocalBounds().withWidth (getLabelWidth() - 2), juce::Justification::centredLeft, true);
+        }
         for (int i = 0; i < 3; ++i)
         {
             const auto square = getSquare (i).toFloat();
@@ -75,6 +88,11 @@ public:
 private:
     juce::Rectangle<int> getSquare (int i) const
     {
+        if (isStackedAtWidth (getWidth()))
+        {
+            const int x0 = (getWidth() - 3 * squareSize - 2 * squareGap) / 2;
+            return { x0 + i * (squareSize + squareGap), getHeight() - squareSize - 1, squareSize, squareSize };
+        }
         return { getLabelWidth() + i * (squareSize + squareGap), (getHeight() - squareSize) / 2, squareSize, squareSize };
     }
 
@@ -87,12 +105,12 @@ private:
 /** Lays out filter components in rows of at most perRow (the last row centred), returns the height used. */
 inline int layoutAcousticFilterRows (juce::OwnedArray<AcousticFilterComponent>& filters, juce::Rectangle<int> area, int perRow, bool apply)
 {
-    const int height = AcousticFilterComponent::squareSize + 6, rowGap = 3;
+    // Filters are made narrower (shorter labels, or the name above the squares) if the preferred width doesn't fit
+    const int width = juce::jmin (AcousticFilterComponent::preferredWidth, (area.getWidth() - (perRow - 1) * 4) / perRow);
+    const int height = AcousticFilterComponent::getHeightForWidth (width), rowGap = 3;
     const int numRows = (filters.size() + perRow - 1) / perRow;
     if (apply)
     {
-        // Filters are made narrower (shorter labels) if the preferred width doesn't fit
-        const int width = juce::jmin (AcousticFilterComponent::preferredWidth, (area.getWidth() - (perRow - 1) * 4) / perRow);
         for (int row = 0; row < numRows; ++row)
         {
             const int first = row * perRow;

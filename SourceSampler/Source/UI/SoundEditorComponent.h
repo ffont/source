@@ -103,6 +103,8 @@ public:
     bool isBeingEdited() const;
     /** Knobs are laid out in rows (consecutive knobs of a group share a row). */
     bool isKnob() const { return knob; }
+    /** The label only takes the width of its text (for controls outside the parameter columns). */
+    void setCompactLabel (bool shouldBeCompact) { compactLabel = shouldBeCompact; resized(); }
     static bool isKnobParameter (const juce::String& name);
     static bool isEnvelopeTimeParameter (const juce::String& name);
 
@@ -115,7 +117,7 @@ private:
     std::unique_ptr<juce::Slider> slider;
     std::unique_ptr<juce::ComboBox> comboBox;
     std::unique_ptr<juce::ToggleButton> toggle;
-    bool knob = false;
+    bool knob = false, compactLabel = false;
 };
 
 
@@ -383,6 +385,8 @@ private:
     juce::Viewport parametersViewport;
     juce::OwnedArray<ParameterControl> parameterControls;
     std::vector<Group> groups;
+    ParameterControl* midiChannelControl = nullptr;  // Next to the title
+    ParameterControl* xFadeControl = nullptr;        // Below the waveform (in the Playback group for all sounds)
     ModulatorsComponent modulators;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoundEditorComponent)

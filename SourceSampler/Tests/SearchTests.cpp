@@ -9,6 +9,7 @@
 #include <JuceHeader.h>
 #include "Tsne.h"
 #include "FreesoundSearch.h"
+#include "FreesoundFilters.h"
 
 
 class TsneTests : public juce::UnitTest
@@ -113,6 +114,39 @@ public:
             options.acousticLevels[6] = FreesoundSearchOptions::Level::high;   // warmth
             options.acousticLevels[2] = FreesoundSearchOptions::Level::mid;    // depth
             expectEquals (options.getFilter(), juce::String ("duration:[0.5 TO *] brightness:[0 TO 33.33] depth:[33.33 TO 66.67] warmth:[66.67 TO 100]"));
+        }
+
+        beginTest ("Custom filters on any field");
+        {
+            auto filter = [] (const char* name, bool range, const char* value, const char* min = "", const char* max = "")
+            {
+                return FreesoundCustomFilter { name, range, value, min, max }.toFilterString();
+            };
+            expectEquals (filter ("pitch", true, "", "100", "200"), juce::String ("pitch:[100 TO 200]"));
+            expectEquals (filter ("pitch", true, "", "", "200"), juce::String ("pitch:[* TO 200]"));
+            expectEquals (filter ("pitch", true, "", "", ""), juce::String(), "Empty ranges are ignored");
+            expectEquals (filter ("bpm", false, "120"), juce::String ("bpm:120"));
+            expectEquals (filter ("loopable", false, "yes"), juce::String ("loopable:true"));
+            expectEquals (filter ("is_remix", false, "no"), juce::String ("is_remix:false"));
+            expectEquals (filter ("loopable", true, "", "1", "2"), juce::String(), "Booleans need yes or no");
+            expectEquals (filter ("category", false, "Sound effects"), juce::String ("category:\"Sound effects\""));
+            expectEquals (filter ("tag", false, "metal \"hit\""), juce::String ("tag:\"metal hit\""), "Quotes are removed");
+            expectEquals (filter ("tag", true, "drum", "1", "2"), juce::String ("tag:\"drum\""), "Strings don't have ranges");
+            expectEquals (filter ("not_a_field", false, "1"), juce::String());
+
+            FreesoundSearchOptions options;
+            options.customFilters.push_back ({ "loopable", false, "yes", "", "" });
+            options.customFilters.push_back ({ "bpm", true, "", "90", "" });
+            options.customFilters.push_back ({ "tag", false, "", "", "" });  // Not set yet
+            expectEquals (options.getFilter(), juce::String ("loopable:true bpm:[90 TO *]"));
+        }
+
+        beginTest ("The filter definitions are complete");
+        {
+            for (const auto& definition : getFreesoundFilterDefinitions())
+                expect (juce::String (definition.description).isNotEmpty(), definition.name);
+            expect (findFreesoundFilterDefinition ("brightness") != nullptr);
+            expectEquals ((int) getFreesoundTaxonomy().size(), 28);
         }
 
         beginTest ("Results are parsed from the API response");

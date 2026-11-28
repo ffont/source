@@ -80,6 +80,7 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     const auto& lastOptions = search.getLastOptions();
 
     addAndMakeVisible (searchCard);
+    searchCard.addAndMakeVisible (freesoundLogo);
     queryEditor.setTextToShowWhenEmpty ("Search sounds (e.g. \"piano\", \"metal hit\", \"rain\")", SourceColours::dimText);
     queryEditor.setText (lastOptions.query, false);
     queryEditor.onReturnKey = [this] { runSearch(); };
@@ -120,6 +121,11 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
         filter->setLevel (lastOptions.acousticLevels[(size_t) i]);
         searchCard.addAndMakeVisible (filter);
     }
+    addFilterButton.setTooltip ("Add a filter on any Freesound field (audio descriptors, category, BPM, loopable, ...)");
+    addFilterButton.onClick = [this] { addCustomFilter ({}); };
+    searchCard.addAndMakeVisible (addFilterButton);
+    for (const auto& filter : lastOptions.customFilters)
+        addCustomFilter (filter);
     listViewButton.onClick = [this] { showMap (false); };
     mapViewButton.onClick = [this] { showMap (true); };
 
@@ -196,6 +202,8 @@ void SearchPanel::runSearch()
     options.maxResults = maxResultsOptions[juce::jmax (0, maxResultsCombo.getSelectedId() - 1)].getIntValue();
     for (int i = 0; i < acousticFilters.size(); ++i)
         options.acousticLevels[(size_t) i] = acousticFilters[i]->getLevel();
+    for (auto* filter : customFilters)
+        options.customFilters.push_back (filter->getFilter());
     search.search (options);
 }
 
@@ -512,6 +520,42 @@ int SearchPanel::layoutAcousticFilters (juce::Rectangle<int> area, bool apply)
     return numRows * (height + 4) - 4;
 }
 
+void SearchPanel::addCustomFilter (const FreesoundCustomFilter& filter)
+{
+    auto* component = customFilters.add (new CustomFilterComponent (filter));
+    component->onReturnKey = [this] { runSearch(); };
+    component->onRemove = [this, component]
+    {
+        // Removed after the click is handled (the button belongs to the component)
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SearchPanel> (this), component]
+        {
+            if (safe != nullptr)
+            {
+                safe->customFilters.removeObject (component);
+                safe->resized();
+            }
+        });
+    };
+    searchCard.addAndMakeVisible (component);
+    resized();
+}
+
+int SearchPanel::layoutCustomFilters (juce::Rectangle<int> area, bool apply)
+{
+    // Two filters per row if they fit, then the add button
+    const int gap = 12, filterWidth = 440;
+    const int perRow = area.getWidth() >= 2 * filterWidth + gap ? 2 : 1;
+    const int width = perRow == 2 ? (area.getWidth() - gap) / 2 : juce::jmin (area.getWidth(), 640);
+    const int numRows = (customFilters.size() + perRow - 1) / perRow;
+    if (apply)
+    {
+        for (int i = 0; i < customFilters.size(); ++i)
+            customFilters[i]->setBounds (area.getX() + (i % perRow) * (width + gap), area.getY() + (i / perRow) * (rowHeight + 4), width, rowHeight);
+        addFilterButton.setBounds (area.getX(), area.getY() + numRows * (rowHeight + 4), 110, rowHeight);
+    }
+    return numRows * (rowHeight + 4) + rowHeight;
+}
+
 //==============================================================================
 void SearchPanel::resized()
 {
@@ -520,7 +564,8 @@ void SearchPanel::resized()
 
     // Search controls: query on the first row, filters and view buttons on the second, acoustic properties below
     const int acousticHeight = layoutAcousticFilters ({ 0, 0, b.getWidth() - 20, 1000 }, false);
-    searchCard.setBounds (b.removeFromTop (8 + rowHeight + 6 + rowHeight + 6 + acousticHeight + 8 + 26));
+    const int customFiltersHeight = layoutCustomFilters ({ 0, 0, b.getWidth() - 20, 1000 }, false);
+    searchCard.setBounds (b.removeFromTop (8 + rowHeight + 6 + rowHeight + 6 + acousticHeight + 6 + customFiltersHeight + 8 + 26));
     {
         auto c = searchCard.getContentBounds();
         auto row = c.removeFromTop (rowHeight);
@@ -543,9 +588,14 @@ void SearchPanel::resized()
         row.removeFromRight (2);
         listViewButton.setBounds (row.removeFromRight (56));
         c.removeFromTop (6);
-        layoutAcousticFilters (c, true);
-        // Status in the title row of the card
-        statusLabel.setBounds (searchCard.getLocalBounds().reduced (10, 6).removeFromTop (20).withTrimmedLeft (160));
+        layoutAcousticFilters (c.removeFromTop (acousticHeight), true);
+        c.removeFromTop (6);
+        layoutCustomFilters (c, true);
+        // Freesound logo and status in the title row of the card
+        auto titleRow = searchCard.getLocalBounds().reduced (10, 6).removeFromTop (20);
+        freesoundLogo.setBounds (titleRow.removeFromRight (freesoundLogo.getWidthForHeight (16)).withSizeKeepingCentre (freesoundLogo.getWidthForHeight (16), 16));
+        titleRow.removeFromRight (12);
+        statusLabel.setBounds (titleRow.withTrimmedLeft (160));
     }
     b.removeFromTop (gap);
 

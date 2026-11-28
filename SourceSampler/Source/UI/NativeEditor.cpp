@@ -317,6 +317,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     querySoundsCard.addAndMakeVisible (replaceAllButton);
     querySoundsCard.addAndMakeVisible (replaceRandomlyButton);
     querySoundsCard.addChildComponent (queryLoadingIndicator);
+    querySoundsCard.addAndMakeVisible (queryFreesoundLogo);
     setupLabel (queryLicenseLabel, "License", querySoundsCard);
     queryLicenseCombo.addItem ("Any license", 1);
     queryLicenseCombo.addItem ("CC0 only", 2);
@@ -554,11 +555,11 @@ juce::String SourceNativeEditor::getQueryExtraFilter() const
     return juce::StringArray { options.getLicenseFilter(), options.getAcousticFilter() }.joinIntoString (" ").trim();
 }
 
-int SourceNativeEditor::getQueryCardHeight() const
+int SourceNativeEditor::getQueryCardHeight (int cardWidth)
 {
-    // Title, 3 rows of controls, the acoustic filters (3 rows) and 2 buttons
-    const int filtersHeight = 3 * (AcousticFilterComponent::squareSize + 6) + 2 * 3;
-    return 26 + 16 + 4 * (22 + 5) + 2 + filtersHeight + 7 + 22;
+    // Title, 3 rows of controls, the acoustic filters (4 per row) and 2 buttons
+    const int filtersHeight = layoutAcousticFilterRows (queryAcousticFilters, { 0, 0, cardWidth - 20, 1000 }, queryAcousticFiltersPerRow, false);
+    return 26 + 16 + 3 * (22 + 5) + 2 + filtersHeight + 7 + 22;
 }
 
 void SourceNativeEditor::runQuery (const juce::String& queryActionName)
@@ -754,10 +755,10 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const auto& title = titleImage.getImage();
     const float titleAspect = title.isValid() ? (float) title.getWidth() / (float) title.getHeight() : 3.0f;
     titleImage.setBounds (header.removeFromLeft (juce::roundToInt ((float) (header.getHeight() - 10) * titleAspect)).reduced (0, 5));
-    // Right side: tabs, output meters (vertical) and mute button
-    muteButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 30));
-    header.removeFromRight (8);
+    // Right side: tabs, mute button and output meters (vertical)
     levelMeters.setBounds (header.removeFromRight (16).withSizeKeepingCentre (16, 36));
+    header.removeFromRight (8);
+    muteButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 30));
     header.removeFromRight (10);
     const auto tabButtons = getTabButtons();
     const int tabWidth = tabButtons.size() > 3 ? 76 : 84;
@@ -839,11 +840,10 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     // General tab. Landscape: the quick search card and the list of sounds on the left, the sound editor (full height)
     // on the right. Portrait: the quick search card, then the list of sounds and the sound editor.
     const int gap = 8;
-    const int queryCardHeight = getQueryCardHeight();
     juce::Rectangle<int> listArea, editorArea;
     if (portrait)
     {
-        querySoundsCard.setBounds (b.removeFromTop (queryCardHeight));
+        querySoundsCard.setBounds (b.removeFromTop (getQueryCardHeight (b.getWidth())));
         b.removeFromTop (gap);
         listArea = b.removeFromTop (juce::jmin (240, b.getHeight() / 3));
         b.removeFromTop (gap);
@@ -854,7 +854,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
         auto left = b.removeFromLeft (juce::jlimit (410, 470, b.getWidth() / 3));
         b.removeFromLeft (gap);
         editorArea = b;
-        querySoundsCard.setBounds (left.removeFromTop (queryCardHeight));
+        querySoundsCard.setBounds (left.removeFromTop (getQueryCardHeight (left.getWidth())));
         left.removeFromTop (gap);
         listArea = left;
     }
@@ -866,34 +866,35 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
 
     // Query card content
     {
-        // Query (with the loading indicator), number of sounds and note layout, length, acoustic filters, buttons
-        const int queryLabelWidth = 86;
+        // Query (with the loading indicator) and number of sounds, length, license and note layout, acoustic filters, buttons
+        const int labelWidth = 86;
+        auto titleRow = querySoundsCard.getLocalBounds().reduced (10, 6).removeFromTop (20).withSizeKeepingCentre (querySoundsCard.getWidth() - 20, 16);
+        queryFreesoundLogo.setBounds (titleRow.removeFromRight (queryFreesoundLogo.getWidthForHeight (16)));
         auto c = querySoundsCard.getContentBounds();
         auto row = c.removeFromTop (rowHeight);
-        queryLabel.setBounds (row.removeFromLeft (queryLabelWidth));
+        queryLabel.setBounds (row.removeFromLeft (46));
+        numSoundsSlider.setBounds (row.removeFromRight (86));
+        numSoundsLabel.setBounds (row.removeFromRight (74));
+        row.removeFromRight (6);
         queryLoadingIndicator.setBounds (row.removeFromRight (rowHeight));
         row.removeFromRight (4);
         queryEditor.setBounds (row);
         c.removeFromTop (rowGap);
         row = c.removeFromTop (rowHeight);
-        numSoundsLabel.setBounds (row.removeFromLeft (queryLabelWidth));
-        numSoundsSlider.setBounds (row.removeFromLeft (96));
-        row.removeFromLeft (10);
-        layoutLabel.setBounds (row.removeFromLeft (66));
-        noteLayoutCombo.setBounds (row.removeFromLeft (juce::jmin (120, row.getWidth())));
-        c.removeFromTop (rowGap);
-        row = c.removeFromTop (rowHeight);
-        lengthLabel.setBounds (row.removeFromLeft (queryLabelWidth));
+        lengthLabel.setBounds (row.removeFromLeft (labelWidth));
         minLengthSlider.setBounds (row.removeFromLeft (96));
         lengthToLabel.setBounds (row.removeFromLeft (24));
         maxLengthSlider.setBounds (row.removeFromLeft (96));
         c.removeFromTop (rowGap);
         row = c.removeFromTop (rowHeight);
-        queryLicenseLabel.setBounds (row.removeFromLeft (queryLabelWidth));
-        queryLicenseCombo.setBounds (row.removeFromLeft (juce::jmin (180, row.getWidth())));
+        queryLicenseLabel.setBounds (row.removeFromLeft (52));
+        queryLicenseCombo.setBounds (row.removeFromLeft (juce::jmin (150, (row.getWidth() - 82) / 2)));
+        row.removeFromLeft (8);
+        layoutLabel.setBounds (row.removeFromLeft (74));
+        noteLayoutCombo.setBounds (row.removeFromLeft (juce::jmin (150, row.getWidth())));
         c.removeFromTop (rowGap + 2);
-        const int filtersHeight = layoutAcousticFilterRows (queryAcousticFilters, c, 3, false);
-        layoutAcousticFilterRows (queryAcousticFilters, c.removeFromTop (filtersHeight), 3, true);
+        const int filtersHeight = layoutAcousticFilterRows (queryAcousticFilters, c, queryAcousticFiltersPerRow, false);
+        layoutAcousticFilterRows (queryAcousticFilters, c.removeFromTop (filtersHeight), queryAcousticFiltersPerRow, true);
         c.removeFromTop (rowGap + 2);
         row = c.removeFromTop (rowHeight);
         const int buttonWidth = (row.getWidth() - 6) / 2;

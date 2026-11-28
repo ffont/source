@@ -53,6 +53,23 @@ struct FreesoundSearchResult
 using MapAnimationFrames = std::vector<std::vector<std::array<float, 2>>>;
 
 
+/** A filter on any Freesound field (see FreesoundFilters.h): a value, or a range (min and/or max) for numeric fields.
+    Boolean fields use "yes"/"no" as the value. Empty values (and ranges with neither min nor max) are ignored. */
+struct FreesoundCustomFilter
+{
+    juce::String name;
+    bool isRange = true;  // Only used by numeric fields (they start as ranges)
+    juce::String value, min, max;
+
+    /** The filter in the syntax of the Freesound API (e.g. pitch:[100 TO 200], loopable:true, category:"Music"). */
+    juce::String toFilterString() const;
+    bool operator== (const FreesoundCustomFilter& other) const
+    {
+        return name == other.name && isRange == other.isRange && value == other.value && min == other.min && max == other.max;
+    }
+};
+
+
 struct FreesoundSearchOptions
 {
     enum class License { any, cc0, cc0OrAttribution, noNonCommercial };
@@ -72,6 +89,9 @@ struct FreesoundSearchOptions
     }
     enum class Level { any = -1, low = 0, mid = 1, high = 2 };
     std::array<Level, 7> acousticLevels { Level::any, Level::any, Level::any, Level::any, Level::any, Level::any, Level::any };
+
+    /** Filters on any field, added with "+" in the Search tab. */
+    std::vector<FreesoundCustomFilter> customFilters;
 
     /** Filter for the license only (empty if any license is allowed). */
     juce::String getLicenseFilter() const;
