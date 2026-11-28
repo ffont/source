@@ -74,9 +74,8 @@ public:
                 g.fillRect (cell.withWidth (cell.getWidth() / (float) numStripes).withX (cell.getX() + cell.getWidth() * (float) s / (float) numStripes));
             }
             g.setColour (SourceColours::background);
-            // Smaller (horizontally squeezed) text if the number doesn't fit the key
-            g.drawFittedText (sounds.size() == 1 ? juce::String (sounds[0] + 1) : juce::String ((int) sounds.size()) + "x",
-                              cell.toNearestInt(), juce::Justification::centred, 1, 0.6f);
+            g.drawText (sounds.size() == 1 ? juce::String (sounds[0] + 1) : juce::String ((int) sounds.size()) + "x",
+                        cell, juce::Justification::centred, false);
         }
     }
 

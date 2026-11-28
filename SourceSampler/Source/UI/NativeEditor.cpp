@@ -733,9 +733,7 @@ void SourceNativeEditor::filesDropped (const juce::StringArray& files, int, int)
 
 void SourceNativeEditor::scrollKeyboardToMappedNotes()
 {
-    // If not all the keys fit, start at the C at or below the lowest mapped note
-    if (allKeysVisible)
-        return;
+    // Start at the C at or below the lowest mapped note
     juce::BigInteger all;
     for (const auto& notes : lastNotesOfSounds)
         all |= notes;
@@ -863,28 +861,16 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
     keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
     {
-        // All the 128 notes (75 white keys) if they fit with keys of at least the minimum width, otherwise as many
-        // as fit with a comfortable width (bigger on touch screens), scrolled to show the lowest mapped note
+        // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
+        // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
        #if JUCE_IOS
-        const float targetKeyWidth = 30.0f, minKeyWidth = 22.0f;
+        const float targetKeyWidth = 30.0f;
        #else
-        const float targetKeyWidth = 18.0f, minKeyWidth = 12.0f;
+        const float targetKeyWidth = 18.0f;
        #endif
-        constexpr int totalWhiteKeys = 75;
-        const float width = (float) keyboard.getWidth();
-        if (width / (float) totalWhiteKeys >= minKeyWidth)
-        {
-            allKeysVisible = true;
-            keyboard.setKeyWidth (width / (float) totalWhiteKeys);
-            keyboard.setLowestVisibleKey (0);
-        }
-        else
-        {
-            allKeysVisible = false;
-            const int numWhiteKeys = juce::jlimit (15, totalWhiteKeys, juce::roundToInt (width / targetKeyWidth));
-            keyboard.setKeyWidth (width / (float) numWhiteKeys);
-            scrollKeyboardToMappedNotes();
-        }
+        const int numWhiteKeys = juce::jlimit (15, 52, juce::roundToInt ((float) keyboard.getWidth() / targetKeyWidth));
+        keyboard.setKeyWidth ((float) keyboard.getWidth() / (float) numWhiteKeys);
+        scrollKeyboardToMappedNotes();
     }
     b.removeFromBottom (8);
 
