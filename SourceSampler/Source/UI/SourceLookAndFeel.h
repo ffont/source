@@ -393,3 +393,95 @@ struct SourceActionSender
         return text.replace (SERIALIZATION_SEPARATOR, ",");
     }
 };
+
+
+/** Tab button showing an icon instead of its text (the text is the tooltip). Toggles like the other tab buttons. */
+class IconTabButton : public juce::TextButton
+{
+public:
+    enum class Icon { general, search, fx, settings };
+
+    IconTabButton (const juce::String& name, Icon iconToUse) : juce::TextButton (name), icon (iconToUse)
+    {
+        setTooltip (name);
+    }
+
+    void paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown) override
+    {
+        getLookAndFeel().drawButtonBackground (g, *this, findColour (getToggleState() ? buttonOnColourId : buttonColourId), isMouseOver, isButtonDown);
+        const auto area = getLocalBounds().toFloat().withSizeKeepingCentre (18.0f, 18.0f);
+        const auto colour = getToggleState() ? SourceColours::text : SourceColours::text.withAlpha (0.75f);
+        g.setColour (colour);
+        const juce::PathStrokeType stroke (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+        juce::Path p;
+        switch (icon)
+        {
+            case Icon::general:
+            {
+                // Three sliders (a mixer)
+                for (int i = 0; i < 3; ++i)
+                {
+                    const float x = area.getX() + 3.0f + (float) i * 6.0f;
+                    p.startNewSubPath (x, area.getY() + 1.0f);
+                    p.lineTo (x, area.getBottom() - 1.0f);
+                }
+                g.strokePath (p, stroke);
+                const float knobs[3] = { 0.65f, 0.3f, 0.55f };
+                for (int i = 0; i < 3; ++i)
+                    g.fillRoundedRectangle (juce::Rectangle<float> (5.5f, 3.5f).withCentre ({ area.getX() + 3.0f + (float) i * 6.0f, area.getY() + area.getHeight() * knobs[i] }), 1.0f);
+                return;
+            }
+            case Icon::search:
+            {
+                // Magnifying glass
+                const auto lens = juce::Rectangle<float> (area.getX() + 1.0f, area.getY() + 1.0f, 11.0f, 11.0f);
+                p.addEllipse (lens);
+                p.startNewSubPath (lens.getRight() - 1.5f, lens.getBottom() - 1.5f);
+                p.lineTo (area.getRight() - 1.0f, area.getBottom() - 1.0f);
+                g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                return;
+            }
+            case Icon::fx:
+            {
+                // A wave (effects)
+                p.startNewSubPath (area.getX(), area.getCentreY());
+                for (int i = 1; i <= 36; ++i)
+                {
+                    const float t = (float) i / 36.0f;
+                    const float envelope = 1.0f - std::abs (t - 0.5f) * 1.2f;
+                    p.lineTo (area.getX() + t * area.getWidth(),
+                              area.getCentreY() - std::sin (t * juce::MathConstants<float>::twoPi * 2.5f) * envelope * area.getHeight() * 0.45f);
+                }
+                g.strokePath (p, stroke);
+                return;
+            }
+            case Icon::settings:
+            {
+                // A gear
+                const auto centre = area.getCentre();
+                const int teeth = 8;
+                for (int i = 0; i < teeth * 2; ++i)
+                {
+                    const float angle = juce::MathConstants<float>::twoPi * (float) i / (float) (teeth * 2);
+                    const float r = (i % 2 == 0) ? 8.5f : 6.3f;
+                    const auto point = centre.getPointOnCircumference (r, angle);
+                    const auto point2 = centre.getPointOnCircumference (r, angle + juce::MathConstants<float>::twoPi / (float) (teeth * 2) * 0.6f);
+                    if (i == 0)
+                        p.startNewSubPath (point);
+                    else
+                        p.lineTo (point);
+                    p.lineTo (point2);
+                }
+                p.closeSubPath();
+                p.addEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (centre));
+                p.setUsingNonZeroWinding (false);
+                g.fillPath (p);
+                return;
+            }
+        }
+    }
+
+private:
+    Icon icon;
+};
+

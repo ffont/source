@@ -38,6 +38,21 @@ private:
 };
 
 
+/** Very small CPU and memory meter: the audio processing load (a bar) and the memory used by the app. */
+class SystemMeterComponent : public juce::Component,
+                             public juce::SettableTooltipClient
+{
+public:
+    /** cpuLoad: proportion of the audio block time used (0..1, more when overloaded); memoryBytes: -1 if unknown. */
+    void setValues (double newCpuLoad, juce::int64 newMemoryBytes);
+    void paint (juce::Graphics& g) override;
+
+private:
+    double cpuLoad = 0.0;
+    juce::int64 memoryBytes = -1;
+};
+
+
 /** Shows which voices are active. */
 class VoicesComponent : public juce::Component,
                         public juce::SettableTooltipClient
@@ -127,7 +142,8 @@ private:
     // Header
     juce::ImageComponent titleImage, logoImage;
     LoadingIndicator queryLoadingIndicator;  // Shown while a quick search query runs
-    juce::TextButton generalTabButton { "General" }, searchTabButton { "Search" }, fxTabButton { "FX" }, settingsTabButton { "Settings" };
+    IconTabButton generalTabButton { "General", IconTabButton::Icon::general }, searchTabButton { "Search", IconTabButton::Icon::search },
+                  fxTabButton { "FX", IconTabButton::Icon::fx }, settingsTabButton { "Settings", IconTabButton::Icon::settings };
     std::vector<juce::TextButton*> getTabButtons();
     Tab currentTab = Tab::general;
 
@@ -161,6 +177,9 @@ private:
 
     // Output meters (in the header)
     LevelMetersComponent levelMeters;
+    SystemMeterComponent systemMeter;
+    double lastMemoryCheckTime = 0.0;
+    juce::int64 memoryBytes = -1;
     IconButton muteButton { "Mute output", IconButton::Icon::speaker };
 
     // Sounds
