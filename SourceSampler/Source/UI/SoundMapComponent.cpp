@@ -228,7 +228,7 @@ void SoundMapComponent::paint (juce::Graphics& g)
    #if JUCE_IOS || JUCE_ANDROID
     const juce::String hint = "Drag a finger to listen, long-press to select several, two fingers to move, zoom and rotate, double tap to reset";
    #else
-    const juce::String hint = "Drag to move, scroll or pinch to zoom, Alt+drag to rotate, Cmd+hover to listen, Cmd/Shift+click to select several, double-click to reset";
+    const juce::String hint = "Drag to move, scroll or pinch to zoom, Alt+drag to rotate, Cmd+hover to listen, Shift+click or long-press to select several, double-click to reset";
    #endif
     g.drawText (hint, getLocalBounds().reduced (8, 4).removeFromBottom (14), juce::Justification::bottomLeft);
 }
@@ -341,7 +341,8 @@ void SoundMapComponent::mouseUp (const juce::MouseEvent& e)
     if (pointers.empty() && ! gestureHadMultiplePointers && totalMovement < 6.0f && ! e.mods.isPopupMenu())
     {
         const int index = getSoundAt (e.position, getDotRadius() + (e.source.isTouch() ? 12.0f : 5.0f));
-        const bool toggle = e.mods.isCommandDown() || e.mods.isShiftDown() || e.getLengthOfMousePress() >= longPressMs;
+        // Shift or a long press (Cmd is used to listen to sounds by hovering them)
+        const bool toggle = e.mods.isShiftDown() || e.getLengthOfMousePress() >= longPressMs;
         if (index >= 0 && toggle && onSoundToggled != nullptr)
             onSoundToggled (index);
         else if (index >= 0 && onSoundClicked != nullptr)

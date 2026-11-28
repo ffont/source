@@ -185,7 +185,13 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     bpmLabel.setFont (juce::Font (juce::FontOptions (11.0f)));
     bpmLabel.setColour (juce::Label::textColourId, SourceColours::dimText);
     bpmLabel.setJustificationType (juce::Justification::centredRight);
+    bpmLabel.setText ("BPM", juce::dontSendNotification);
     content.addAndMakeVisible (bpmLabel);
+    bpmSourceLabel.setFont (juce::Font (juce::FontOptions (10.0f)));
+    bpmSourceLabel.setColour (juce::Label::textColourId, SourceColours::accent);
+    bpmSourceLabel.setJustificationType (juce::Justification::centredRight);
+    bpmSourceLabel.setTooltip ("Where the tempo comes from (Ableton Link session or the host)");
+    content.addAndMakeVisible (bpmSourceLabel);
     levelMeters.setTooltip ("Output level");
     content.addAndMakeVisible (levelMeters);
     muteButton.setClickingTogglesState (true);
@@ -340,12 +346,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff202020));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff606060));
     content.addAndMakeVisible (keyboard);
-    content.addChildComponent (keyboardLayoutRow);
-    soundList.onShowLayoutChanged = [this] (bool show)
-    {
-        keyboardLayoutRow.setVisible (show);
-        resized();
-    };
+    content.addAndMakeVisible (keyboardLayoutRow);  // Sounds mapped to each key, always visible
 
     sourceSampler.state.addListener (this);
     updateFromState();
@@ -661,8 +662,13 @@ void SourceNativeEditor::timerCallback()
         if (! bpmSlider.isMouseButtonDown() && ! bpmSlider.hasKeyboardFocus (true))
             bpmSlider.setValue (sourceSampler.getCurrentBpm(), juce::dontSendNotification);
         bpmSlider.setEnabled (tempoSource != SourceSampler::TempoSource::host);
-        bpmLabel.setText (tempoSource == SourceSampler::TempoSource::link ? "BPM (Link)"
-                          : tempoSource == SourceSampler::TempoSource::host ? "BPM (host)" : "BPM", juce::dontSendNotification);
+        const juce::String source = tempoSource == SourceSampler::TempoSource::link ? "Link"
+                                    : tempoSource == SourceSampler::TempoSource::host ? "host" : "";
+        if (source != bpmSourceLabel.getText())
+        {
+            bpmSourceLabel.setText (source, juce::dontSendNotification);
+            resized();  // "BPM" moves up to make room for the source
+        }
     }
     std::map<juce::String, int> activeVoicesPerSound;
     std::vector<float> playheads;
@@ -771,14 +777,14 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
         button->setBounds (tabs.removeFromLeft (tabWidth));
     // Tempo: centred between the voices and the tabs (laid out below, once the voices are placed)
     header.removeFromRight (10);
-    const int bpmWidth = 150;
+    const int bpmWidth = 116;
     auto bpmReserved = header.removeFromRight (bpmWidth);
     // Preset controls after the title, in two rows: slots (with previous/next) and name with the save buttons
     header.removeFromLeft (12);
     {
         // All the space not needed by the voices (see below), up to 320 px
         const int voicesGroupWidth = 8 * 17 + 6 + 2 * 20 + 20;
-        auto presetArea = header.removeFromLeft (juce::jlimit (180, 320, header.getWidth() - voicesGroupWidth));
+        auto presetArea = header.removeFromLeft (juce::jlimit (180, 360, header.getWidth() - voicesGroupWidth));
         auto row1 = presetArea.removeFromTop (20);
         auto row2 = presetArea.removeFromBottom (20);
         previousPresetButton.setBounds (row1.removeFromLeft (22));
@@ -812,8 +818,16 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
         auto bpmArea = juce::Rectangle<int> (bpmWidth, bpmReserved.getHeight())
                            .withCentre ({ (gapStart + gapEnd) / 2, bpmReserved.getCentreY() });
         bpmArea = bpmArea.withX (juce::jlimit (gapStart + 4, juce::jmax (gapStart + 4, gapEnd - bpmWidth), bpmArea.getX()));
-        bpmSlider.setBounds (bpmArea.removeFromRight (90).withSizeKeepingCentre (90, 24));
-        bpmLabel.setBounds (bpmArea);
+        bpmSlider.setBounds (bpmArea.removeFromRight (84).withSizeKeepingCentre (84, 24));
+        // "BPM" and below it the tempo source (Link or host), if any
+        auto labels = bpmArea.withSizeKeepingCentre (bpmArea.getWidth(), 30);
+        if (bpmSourceLabel.getText().isEmpty())
+            bpmLabel.setBounds (labels);
+        else
+        {
+            bpmLabel.setBounds (labels.removeFromTop (15));
+            bpmSourceLabel.setBounds (labels);
+        }
     }
     b.removeFromTop (8);
 
@@ -823,8 +837,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const int keyboardHeight = 64;
    #endif
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
-    if (keyboardLayoutRow.isVisible())
-        keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
+    keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
     {
         // Show as many keys as fit with a comfortable key width (bigger on touch screens), starting from C1
        #if JUCE_IOS

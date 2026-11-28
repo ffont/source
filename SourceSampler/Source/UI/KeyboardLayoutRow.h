@@ -3,7 +3,7 @@
 
     KeyboardLayoutRow.h
 
-    A row shown above the on-screen keyboard (with "Show layout") with the
+    A row shown above the on-screen keyboard with the
     number of the sound mapped to each key, aligned with the keys. Each sound
     has a colour (SourceColours::voiceColour of its index); keys mapped to
     several sounds show the colours of all of them and how many there are, and
@@ -25,6 +25,7 @@ public:
     explicit KeyboardLayoutRow (juce::MidiKeyboardComponent& keyboardToFollow) : keyboard (keyboardToFollow)
     {
         setInterceptsMouseClicks (false, false);
+        startTimerHz (10);  // Follows the keyboard when it scrolls
     }
 
     /** Notes mapped to each sound (in the order of the sounds). */

@@ -491,7 +491,7 @@ void SearchPanel::updateSelectedSoundInfo()
         for (auto* c : std::initializer_list<juce::Component*> { &playButton, &stopButton, &addButton, &replaceButton, &previewStatusLabel })
             c->setVisible (false);
         selectedNameLabel.setText (juce::String ((int) selection.size()) + (selection.size() == 1 ? " sound selected" : " sounds selected"), juce::dontSendNotification);
-        selectedDetailsLabel.setText ("Cmd/Shift+click or long-press sounds in the map to add or remove them from the selection", juce::dontSendNotification);
+        selectedDetailsLabel.setText ("Shift+click or long-press sounds in the map to add or remove them from the selection", juce::dontSendNotification);
         return;
     }
     previewStatusLabel.setVisible (true);
@@ -721,11 +721,11 @@ void SearchPanel::resized()
 
     table.setBounds (b);
     map.setBounds (b);
-    // Random selection, over the top left corner of the results
+    // Random selection, over the top right corner of the results
     auto randomRow = b.reduced (8).removeFromTop (rowHeight);
-    randomSelectButton.setBounds (randomRow.removeFromLeft (130));
-    randomRow.removeFromLeft (4);
-    randomCountSlider.setBounds (randomRow.removeFromLeft (92));
+    randomCountSlider.setBounds (randomRow.removeFromRight (92));
+    randomRow.removeFromRight (4);
+    randomSelectButton.setBounds (randomRow.removeFromRight (130));
     randomSelectButton.toFront (false);
     randomCountSlider.toFront (false);
 }

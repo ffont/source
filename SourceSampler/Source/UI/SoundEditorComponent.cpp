@@ -562,9 +562,14 @@ void ParameterControl::setAccentColour (juce::Colour colour)
 
 bool ParameterControl::isKnobParameter (const juce::String& name)
 {
-    return isEnvelopeTimeParameter (name) || name == "sustain" || name == "filterSustain"
+    return isEnvelopeTimeParameter (name) || name == "sustain" || name == "filterSustain" || isPositionParameter (name)
         || name == "filterCutoff" || name == "filterRessonance" || name == "filterKeyboardTracking"
         || name == "pitch" || name == "pitchShift" || name == "pitchBendRangeUp" || name == "pitchBendRangeDown";
+}
+
+bool ParameterControl::isPositionParameter (const juce::String& name)
+{
+    return name == "startPosition" || name == "endPosition" || name == "loopStartPosition" || name == "loopEndPosition";
 }
 
 bool ParameterControl::isEnvelopeTimeParameter (const juce::String& name)
@@ -2004,12 +2009,12 @@ void SoundEditorComponent::layoutParameters()
     const int knobRowHeight = 76;
     const int headerHeight = 22;
 
-    // "All sounds" has no modulators: the Filter group goes to the second column instead
-    const bool filterInSecondColumn = twoColumns && ! modulators.isVisible();
+    // "All sounds" has no modulators: the Pitch and Filter groups go to the second column instead
+    const bool groupsInSecondColumn = twoColumns && ! modulators.isVisible();
     std::vector<int> columnHeights (2, 0);
     for (auto& group : groups)
     {
-        const size_t column = filterInSecondColumn && group.name == "Filter" ? 1 : 0;
+        const size_t column = groupsInSecondColumn && (group.name == "Pitch" || group.name == "Filter") ? 1 : 0;
         int x = (int) column * (columnWidth + 4);
         int y = columnHeights[column];
         group.header->setBounds (x, y, columnWidth - 10, headerHeight);

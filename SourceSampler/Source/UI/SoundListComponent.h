@@ -62,8 +62,7 @@ public:
     const std::vector<SoundListItem>& getItems() const { return items; }
 
     std::function<void (const juce::String& selectedUUID)> onSelectionChanged;
-    /** "Show layout" was toggled (shows the sounds mapped to each key above the keyboard). */
-    std::function<void (bool show)> onShowLayoutChanged;
+
 
     void resized() override;
     void paint (juce::Graphics& g) override;
@@ -81,9 +80,25 @@ private:
     std::map<juce::String, int> activeVoices;
     juce::ListBox listBox { "Sounds", this };
     juce::TextButton clearAllButton { "Clear all sounds" };
-    juce::TextButton showLayoutButton { "Show layout" }, recomputeLayoutButton { "Recompute layout" };
-    juce::Label layoutWarningLabel;
-    int noteLayoutType = 0;
+    juce::TextButton recomputeLayoutButton { "Recompute layout..." };
+    /** Warning symbol shown next to "Recompute layout" when the note mapping has problems. */
+    class WarningIcon : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        void paint (juce::Graphics& g) override
+        {
+            auto b = getLocalBounds().toFloat().withSizeKeepingCentre (18.0f, 16.0f);
+            juce::Path triangle;
+            triangle.addTriangle (b.getCentreX(), b.getY(), b.getRight(), b.getBottom(), b.getX(), b.getBottom());
+            g.setColour (SourceColours::warning);
+            g.fillPath (triangle);
+            g.setColour (SourceColours::background);
+            g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+            g.drawText ("!", b.withTrimmedTop (4.0f), juce::Justification::centred);
+        }
+    };
+    WarningIcon layoutWarningIcon;
+    void showRecomputeLayoutMenu();
     juce::Label emptyLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoundListComponent)

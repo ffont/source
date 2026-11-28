@@ -48,8 +48,8 @@ public:
         const auto label = name.substring (0, 1).toUpperCase() + name.substring (1);
         if (isStackedAtWidth (getWidth()))
         {
-            g.setFont (juce::Font (juce::FontOptions (11.0f)));
-            g.drawText (label, getLocalBounds().removeFromTop (14), juce::Justification::centred, true);
+            g.setFont (juce::Font (juce::FontOptions (getWidth() < 62 ? 10.0f : 11.0f)));
+            g.drawFittedText (label, getLocalBounds().removeFromTop (14), juce::Justification::centred, 1, 0.8f);
         }
         else
         {
@@ -90,8 +90,10 @@ private:
     {
         if (isStackedAtWidth (getWidth()))
         {
-            const int x0 = (getWidth() - 3 * squareSize - 2 * squareGap) / 2;
-            return { x0 + i * (squareSize + squareGap), getHeight() - squareSize - 1, squareSize, squareSize };
+            // Smaller squares if the three don't fit
+            const int size = juce::jlimit (10, (int) squareSize, (getWidth() - 2 * squareGap) / 3);
+            const int x0 = (getWidth() - 3 * size - 2 * squareGap) / 2;
+            return { x0 + i * (size + squareGap), getHeight() - size - 1, size, size };
         }
         return { getLabelWidth() + i * (squareSize + squareGap), (getHeight() - squareSize) / 2, squareSize, squareSize };
     }

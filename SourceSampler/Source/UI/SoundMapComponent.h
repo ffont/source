@@ -38,7 +38,7 @@ public:
     void resetView();
 
     std::function<void (int index)> onSoundClicked;
-    /** Cmd/Shift+click or long press on a sound: add it to (or remove it from) the multiple selection. */
+    /** Shift+click or long press on a sound: add it to (or remove it from) the multiple selection. */
     std::function<void (int index)> onSoundToggled;
     /** Called when a sound should be auditioned: hovering it with Cmd pressed (desktop) or dragging a finger over it
         (touch screens, where the map is moved with two fingers). */
