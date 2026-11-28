@@ -616,18 +616,14 @@ void SourceNativeEditor::updateFromState()
 
     soundList.updateFromState (preset);
     {
-        // A preset was loaded: if it has only one sound, show that sound (instead of "All sounds")
+        // A preset was loaded: show its first sound (instead of "All sounds")
         const auto presetUUID = preset.getProperty (SourceIDs::uuid).toString();
         if (presetUUID != lastPresetUUIDShown)
         {
             lastPresetUUIDShown = presetUUID;
-            juce::ValueTree onlySound;
-            int numSounds = 0;
-            for (const auto& child : preset)
-                if (child.hasType (SourceIDs::SOUND) && ++numSounds == 1)
-                    onlySound = child;
-            if (numSounds == 1)
-                soundList.selectSound (onlySound.getProperty (SourceIDs::uuid).toString());
+            const auto firstSound = preset.getChildWithName (SourceIDs::SOUND);
+            if (firstSound.isValid())
+                soundList.selectSound (firstSound.getProperty (SourceIDs::uuid).toString());
         }
     }
     if (soundEditor.getSoundUUID() != soundList.getSelectedSoundUUID())

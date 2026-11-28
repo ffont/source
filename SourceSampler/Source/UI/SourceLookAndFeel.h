@@ -25,6 +25,7 @@ namespace SourceColours
     const juce::Colour text         { 0xffffffff };
     const juce::Colour dimText      { 0xffa0a0a0 };
     const juce::Colour warning      { 0xffe0a040 };
+    const juce::Colour allSoundsAccent { 0xffe8749c };  // Pink: the sound editor when "All sounds" is selected
 
     /** Colour of a voice (by voice index), shared by all the views that show one signal per voice (modulator scopes,
         envelope graphs, spectra in the filter graph) so that a voice has the same colour everywhere. Distinct hues
@@ -58,6 +59,7 @@ public:
         setColour (juce::TextEditor::focusedOutlineColourId, accent);
         setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.5f));
         setColour (juce::Slider::trackColourId, accent);
+        setColour (juce::Slider::rotarySliderFillColourId, accent);
         setColour (juce::Slider::backgroundColourId, control);
         setColour (juce::Slider::thumbColourId, text);
         setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
@@ -124,7 +126,7 @@ public:
 
         juce::Path value;
         value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, juce::jmin (fromAngle, angle), juce::jmax (fromAngle, angle), true);
-        g.setColour (slider.isEnabled() ? SourceColours::accent : SourceColours::dimText);
+        g.setColour (slider.isEnabled() ? slider.findColour (juce::Slider::rotarySliderFillColourId) : SourceColours::dimText);
         g.strokePath (value, juce::PathStrokeType (lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         const auto tip = centre.getPointOnCircumference (arcRadius - lineWidth * 1.2f, angle);

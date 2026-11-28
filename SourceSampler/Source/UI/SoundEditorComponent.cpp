@@ -549,6 +549,17 @@ bool ParameterControl::isBeingEdited() const
     return (slider != nullptr && slider->isMouseButtonDown()) || (comboBox != nullptr && comboBox->isPopupActive());
 }
 
+void ParameterControl::setAccentColour (juce::Colour colour)
+{
+    if (slider != nullptr)
+    {
+        slider->setColour (juce::Slider::trackColourId, colour);
+        slider->setColour (juce::Slider::rotarySliderFillColourId, colour);
+    }
+    if (toggle != nullptr)
+        toggle->setColour (juce::ToggleButton::tickColourId, colour);
+}
+
 bool ParameterControl::isKnobParameter (const juce::String& name)
 {
     return isEnvelopeTimeParameter (name) || name == "sustain" || name == "filterSustain"
@@ -1722,9 +1733,26 @@ void SoundEditorComponent::parameterChanged (const SoundParameterInfo& info, flo
         actions.send (ACTION_SET_SOUND_PARAMETER_FLOAT, { soundUUID, info.name, juce::String (value) });
 }
 
+void SoundEditorComponent::setAccentColour (juce::Colour colour)
+{
+    if (colour == accentColour)
+        return;
+    accentColour = colour;
+    for (auto* control : parameterControls)
+        control->setAccentColour (colour);
+    for (auto& group : groups)
+        group.header->setColour (juce::Label::textColourId, colour);
+    filterGraph.setAccentColour (colour);
+    amplitudeEnvelopeGraph.setAccentColour (colour);
+    filterEnvelopeGraph.setAccentColour (colour);
+    repaint();
+}
+
 void SoundEditorComponent::updateFromState()
 {
     const bool allSounds = soundUUID.isEmpty();
+    // A different accent colour for "All sounds" (changes apply to every sound)
+    setAccentColour (allSounds ? SourceColours::allSoundsAccent : SourceColours::accent);
     auto soundState = getSoundState();
     if (! allSounds && ! soundState.isValid())
         return;  // Sound was removed, the owner will select another one
@@ -1972,17 +2000,17 @@ void SoundEditorComponent::layoutParameters()
     const int width = parametersViewport.getWidth() - parametersViewport.getScrollBarThickness() - 4;
     const bool twoColumns = width >= 2 * minColumnWidth;
     const int columnWidth = twoColumns ? width / 2 : width;
-    const int numColumns = 1;
     const int rowHeight = 24;
     const int knobRowHeight = 76;
     const int headerHeight = 22;
 
-    std::vector<int> columnHeights ((size_t) numColumns, 0);
+    // "All sounds" has no modulators: the Filter group goes to the second column instead
+    const bool filterInSecondColumn = twoColumns && ! modulators.isVisible();
+    std::vector<int> columnHeights (2, 0);
     for (auto& group : groups)
     {
-        // Put each group in the shortest column
-        auto column = (size_t) std::distance (columnHeights.begin(), std::min_element (columnHeights.begin(), columnHeights.end()));
-        int x = (int) column * columnWidth;
+        const size_t column = filterInSecondColumn && group.name == "Filter" ? 1 : 0;
+        int x = (int) column * (columnWidth + 4);
         int y = columnHeights[column];
         group.header->setBounds (x, y, columnWidth - 10, headerHeight);
         y += headerHeight;
