@@ -16,6 +16,7 @@
 #include "PluginProcessor.h"
 #include "SourceLookAndFeel.h"
 #include "FreesoundLogo.h"
+#include "KeyboardLayoutRow.h"
 #include "SoundListComponent.h"
 #include "SoundEditorComponent.h"
 #include "FxPanel.h"
@@ -173,6 +174,7 @@ private:
 
     // Keyboard
     juce::MidiKeyboardComponent keyboard;
+    KeyboardLayoutRow keyboardLayoutRow { keyboard };  // Sounds mapped to each key (with "Show layout")
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceNativeEditor)
 };

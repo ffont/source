@@ -280,6 +280,16 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
 
     clearAllButton.onClick = [this] { actions.send (ACTION_CLEAR_ALL_SOUNDS); };
     addAndMakeVisible (clearAllButton);
+    showLayoutButton.setClickingTogglesState (true);
+    showLayoutButton.setTooltip ("Show the sound mapped to each key above the keyboard");
+    showLayoutButton.onClick = [this] { if (onShowLayoutChanged) onShowLayoutChanged (showLayoutButton.getToggleState()); };
+    addAndMakeVisible (showLayoutButton);
+    recomputeLayoutButton.setTooltip ("Map the notes to the sounds again, with the note layout of the quick search (contiguous, interleaved or all)");
+    recomputeLayoutButton.onClick = [this] { actions.send (ACTION_REAPPLY_LAYOUT, { juce::String (noteLayoutType) }); };
+    addChildComponent (recomputeLayoutButton);
+    layoutWarningLabel.setColour (juce::Label::textColourId, SourceColours::warning);
+    layoutWarningLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
+    addChildComponent (layoutWarningLabel);
 
    #if JUCE_IOS
     emptyLabel.setText ("No sounds loaded. Search for sounds on Freesound above.", juce::dontSendNotification);
@@ -310,6 +320,18 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
                          [] (const SoundListItem& a, const SoundListItem& b) { return a.uuid == b.uuid; });
     items = std::move (newItems);
     emptyLabel.setVisible (items.empty());
+
+    // Note mapping problems (e.g. after removing sounds) and the button to recompute the layout
+    noteLayoutType = presetState.getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType);
+    const auto check = SourceHelpers::checkNoteMapping (SourceHelpers::getMappedNotesOfSounds (presetState));
+    const bool showWarning = check.hasProblems() && ! items.empty();
+    layoutWarningLabel.setText (showWarning ? "Note mapping: " + check.getDescription() : juce::String(), juce::dontSendNotification);
+    if (showWarning != layoutWarningLabel.isVisible() || showWarning != recomputeLayoutButton.isVisible())
+    {
+        layoutWarningLabel.setVisible (showWarning);
+        recomputeLayoutButton.setVisible (showWarning);
+        resized();
+    }
     listBox.updateContent();
 
     if (structureChanged)
@@ -371,8 +393,16 @@ void SoundListComponent::paint (juce::Graphics&) {}
 
 void SoundListComponent::resized()
 {
+    // Buttons at the bottom (and the note mapping warning above them)
     auto b = getLocalBounds();
-    clearAllButton.setBounds (b.removeFromBottom (24).removeFromLeft (130));
+    auto buttons = b.removeFromBottom (24);
+    clearAllButton.setBounds (buttons.removeFromLeft (124));
+    buttons.removeFromLeft (6);
+    showLayoutButton.setBounds (buttons.removeFromLeft (100));
+    buttons.removeFromLeft (6);
+    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (130, buttons.getWidth())));
+    if (layoutWarningLabel.isVisible())
+        layoutWarningLabel.setBounds (b.removeFromBottom (20));
     b.removeFromBottom (6);
     listBox.setBounds (b);
     emptyLabel.setBounds (b.withTrimmedTop (listBox.getRowHeight()).reduced (10));

@@ -308,7 +308,8 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     noteLayoutCombo.addItem ("Contiguous", NOTE_MAPPING_TYPE_CONTIGUOUS + 1);
     noteLayoutCombo.addItem ("Interleaved", NOTE_MAPPING_TYPE_INTERLEAVED + 1);
     noteLayoutCombo.addItem ("All", NOTE_MAPPING_TYPE_ALL + 1);
-    noteLayoutCombo.onChange = [this] { sendAction (ACTION_REAPPLY_LAYOUT, { juce::String (noteLayoutCombo.getSelectedId() - 1) }); };
+    // The layout used by the quick search and "Recompute layout" (the current mapping doesn't change)
+    noteLayoutCombo.onChange = [this] { sendAction (ACTION_SET_NOTE_LAYOUT_TYPE, { juce::String (noteLayoutCombo.getSelectedId() - 1) }); };
     querySoundsCard.addAndMakeVisible (noteLayoutCombo);
     replaceAllButton.onClick = [this] { runQuery (ACTION_REPLACE_EXISTING_SOUNDS_FROM_QUERY); };
     replaceAllButton.setTooltip ("Replace all sounds with sounds found with the query");
@@ -339,6 +340,12 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff202020));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff606060));
     content.addAndMakeVisible (keyboard);
+    content.addChildComponent (keyboardLayoutRow);
+    soundList.onShowLayoutChanged = [this] (bool show)
+    {
+        keyboardLayoutRow.setVisible (show);
+        resized();
+    };
 
     sourceSampler.state.addListener (this);
     updateFromState();
@@ -595,6 +602,7 @@ void SourceNativeEditor::updateFromState()
     if (! presetSlotsCombo.isPopupActive())
         presetSlotsCombo.setSelectedId (presetIndex >= 0 ? presetIndex + 1 : 0, juce::dontSendNotification);
     settingsPanel->updateFromState (state);
+    keyboardLayoutRow.setNotesOfSounds (SourceHelpers::getMappedNotesOfSounds (preset));
     {
         const int numVoices = preset.getProperty (SourceIDs::numVoices, SourceDefaults::numVoices);
         fewerVoicesButton.setEnabled (numVoices > 1);
@@ -819,6 +827,8 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const int keyboardHeight = 64;
    #endif
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
+    if (keyboardLayoutRow.isVisible())
+        keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
     {
         // Show as many keys as fit with a comfortable key width (bigger on touch screens), starting from C1
        #if JUCE_IOS

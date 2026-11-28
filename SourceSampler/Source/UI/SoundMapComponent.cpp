@@ -75,6 +75,14 @@ void SoundMapComponent::setSelectedIndex (int index)
     repaint();
 }
 
+void SoundMapComponent::setMultiSelection (std::set<int> indices)
+{
+    if (indices == multiSelection)
+        return;
+    multiSelection = std::move (indices);
+    repaint();
+}
+
 void SoundMapComponent::setHighlightedIds (std::set<int> ids)
 {
     if (ids == highlightedIds)
@@ -174,6 +182,17 @@ void SoundMapComponent::paint (juce::Graphics& g)
             }
         }
 
+        // Sounds of the multiple selection
+        g.setColour (SourceColours::accent);
+        for (int index : multiSelection)
+        {
+            if (index < 0 || index >= (int) results->size() || ! (*results)[(size_t) index].hasPosition)
+                continue;
+            const auto p = getScreenPosition (index);
+            const float ring = radius + 2.5f;
+            g.drawEllipse (p.x - ring, p.y - ring, ring * 2.0f, ring * 2.0f, 2.5f);
+        }
+
         // Hovered and selected sounds
         for (int index : { hoverIndex, selectedIndex })
         {
@@ -207,9 +226,9 @@ void SoundMapComponent::paint (juce::Graphics& g)
     g.setColour (SourceColours::dimText.withAlpha (0.7f));
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
    #if JUCE_IOS || JUCE_ANDROID
-    const juce::String hint = "Drag a finger to listen, two fingers to move, zoom and rotate, double tap to reset";
+    const juce::String hint = "Drag a finger to listen, long-press to select several, two fingers to move, zoom and rotate, double tap to reset";
    #else
-    const juce::String hint = "Drag to move, scroll or pinch to zoom, Alt+drag to rotate, Cmd+hover to listen, double-click to reset";
+    const juce::String hint = "Drag to move, scroll or pinch to zoom, Alt+drag to rotate, Cmd+hover to listen, Cmd/Shift+click to select several, double-click to reset";
    #endif
     g.drawText (hint, getLocalBounds().reduced (8, 4).removeFromBottom (14), juce::Justification::bottomLeft);
 }
@@ -322,7 +341,10 @@ void SoundMapComponent::mouseUp (const juce::MouseEvent& e)
     if (pointers.empty() && ! gestureHadMultiplePointers && totalMovement < 6.0f && ! e.mods.isPopupMenu())
     {
         const int index = getSoundAt (e.position, getDotRadius() + (e.source.isTouch() ? 12.0f : 5.0f));
-        if (index >= 0 && onSoundClicked != nullptr)
+        const bool toggle = e.mods.isCommandDown() || e.mods.isShiftDown() || e.getLengthOfMousePress() >= longPressMs;
+        if (index >= 0 && toggle && onSoundToggled != nullptr)
+            onSoundToggled (index);
+        else if (index >= 0 && onSoundClicked != nullptr)
             onSoundClicked (index);
     }
 }

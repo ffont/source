@@ -18,6 +18,21 @@ public:
 
     void runTest() override
     {
+        beginTest ("Note mapping problems");
+        {
+            using namespace SourceHelpers;
+            std::vector<juce::BigInteger> notes;
+            for (int i = 0; i < 3; ++i)
+                notes.push_back (computeNoteLayout (NOTE_MAPPING_TYPE_INTERLEAVED, i, 3).midiNotes);
+            expect (! checkNoteMapping (notes).hasProblems());
+            notes.erase (notes.begin() + 1);  // A removed sound leaves every third note without a sound
+            expectGreaterThan (checkNoteMapping (notes).numNotesWithoutSound, 30);
+            notes.push_back ({});
+            expectEquals (checkNoteMapping (notes).numSoundsWithoutNotes, 1);
+            expect (checkNoteMapping (notes).getDescription().contains ("1 sound has no notes"));
+            expect (! checkNoteMapping ({}).hasProblems());
+        }
+
         beginTest ("Contiguous layout splits the keyboard in equal ranges");
         {
             const int numSounds = 4;

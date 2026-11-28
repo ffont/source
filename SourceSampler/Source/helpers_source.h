@@ -465,6 +465,58 @@ namespace SourceHelpers
         return layout;
     }
 
+    /** Problems of the note mapping of a preset (sounds that can't be played, notes with no sound). */
+    struct NoteMappingCheck
+    {
+        int numSoundsWithoutNotes = 0;
+        int numNotesWithoutSound = 0;  // Unmapped notes between the lowest and the highest mapped note
+        bool hasProblems() const { return numSoundsWithoutNotes > 0 || numNotesWithoutSound > 0; }
+        juce::String getDescription() const
+        {
+            juce::StringArray parts;
+            if (numSoundsWithoutNotes > 0)
+                parts.add (juce::String (numSoundsWithoutNotes) + (numSoundsWithoutNotes == 1 ? " sound has" : " sounds have") + " no notes");
+            if (numNotesWithoutSound > 0)
+                parts.add (juce::String (numNotesWithoutSound) + (numNotesWithoutSound == 1 ? " note has" : " notes have") + " no sound");
+            return parts.joinIntoString (", ");
+        }
+    };
+
+    /** Notes mapped to each sound of a preset, in the order of the sounds. Sounds scheduled for deletion are not
+        included. */
+    inline std::vector<juce::BigInteger> getMappedNotesOfSounds (const juce::ValueTree& presetState)
+    {
+        std::vector<juce::BigInteger> notes;
+        for (const auto& sound : presetState)
+        {
+            if (! sound.hasType (SourceIDs::SOUND) || (bool) sound.getProperty (SourceIDs::willBeDeleted, false))
+                continue;
+            juce::BigInteger soundNotes;
+            soundNotes.parseString (sound.getProperty (SourceIDs::midiNotes, SourceDefaults::midiNotes).toString(), 16);
+            notes.push_back (soundNotes);
+        }
+        return notes;
+    }
+
+    inline NoteMappingCheck checkNoteMapping (const std::vector<juce::BigInteger>& notesOfSounds)
+    {
+        NoteMappingCheck check;
+        juce::BigInteger all;
+        for (const auto& notes : notesOfSounds)
+        {
+            if (notes.isZero())
+                check.numSoundsWithoutNotes += 1;
+            all |= notes;
+        }
+        const int lowest = all.findNextSetBit (0);
+        const int highest = all.getHighestBit();
+        if (lowest >= 0)
+            for (int note = lowest; note <= juce::jmin (127, highest); ++note)
+                if (! all[note])
+                    check.numNotesWithoutSound += 1;
+        return check;
+    }
+
     /** Returns the "index" of midiNote within the set of mapped notes, ignoring gaps in the mapping.
         For example, with notes {C3, C#3, E3} mapped, E3 has index 2. If midiNote is not mapped, the
         index of the closest mapped note is returned. Returns 0 if no notes are mapped. */

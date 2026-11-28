@@ -7,6 +7,7 @@
 */
 
 #include "SearchPanel.h"
+#include <numeric>
 #include "AcousticFilterComponent.h"
 #include <climits>
 
@@ -176,6 +177,20 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     playButton.onClick = [this] { selectResult (selectedIndex, true); };
     stopButton.onClick = [this] { actions.send (ACTION_PLAY_SOUND_FILE_FROM_PATH, { "" }); };
     addButton.onClick = [this] { addResultToPreset (selectedIndex); };
+    addSelectionButton.setTooltip ("Add the selected sounds to the preset");
+    addSelectionButton.onClick = [this] { addSelectionToPreset (false); };
+    replacePresetButton.setTooltip ("Remove all the sounds of the preset and add the selected sounds");
+    replacePresetButton.onClick = [this] { addSelectionToPreset (true); };
+    clearSelectionButton.onClick = [this] { setSelection ({}); };
+    for (auto* b : { &addSelectionButton, &replacePresetButton, &clearSelectionButton })
+        selectedCard.addChildComponent (b);
+    randomSelectButton.setTooltip ("Select this number of random sounds from the results");
+    randomSelectButton.onClick = [this] { selectRandomly ((int) randomCountSlider.getValue()); };
+    addChildComponent (randomSelectButton);
+    setupNumberSlider (randomCountSlider, 1, 128, 1, 16, *this);
+    randomCountSlider.setTooltip ("Number of sounds to select randomly");
+    randomCountSlider.setVisible (false);
+    map.onSoundToggled = [this] (int index) { toggleInSelection (index); };
     addButton.setColour (juce::TextButton::buttonColourId, SourceColours::accent.darker (0.3f));
     replaceButton.setTooltip ("Replace the audio of a sound of the preset with this one (keeping its settings)");
     replaceButton.onClick = [this] { showReplaceMenu(); };
@@ -231,6 +246,10 @@ void SearchPanel::changeListenerCallback (juce::ChangeBroadcaster*)
     {
         results = newResults;
         selectedIndex = -1;
+        selection.clear();
+        map.setMultiSelection ({});
+        for (auto* c : std::initializer_list<juce::Component*> { &randomSelectButton, &randomCountSlider })
+            c->setVisible (results != nullptr && ! results->empty());
         map.setResults (results);
         map.setAnimation (search.getMapAnimation());
         updateRowOrder();
@@ -303,15 +322,74 @@ void SearchPanel::selectResult (int index, bool play)
         actions.send (ACTION_PLAY_SOUND_FILE_FROM_PATH, { result->previewURL });
 }
 
+void SearchPanel::sendAddSound (const FreesoundSearchResult& result)
+{
+    // Parameters of ACTION_ADD_SOUND: soundID, name, user, license, previewURL, localFilePath, format, sizeBytes, slices, midiNotes, midiRootNote
+    actions.send (ACTION_ADD_SOUND, { juce::String (result.id), SourceActionSender::sanitize (result.name), SourceActionSender::sanitize (result.username),
+                                      result.license, result.previewURL, "", result.format, juce::String ((int) juce::jmin ((juce::int64) INT_MAX, result.filesize)),
+                                      result.getOnsetTimesAsStrings().joinIntoString (","), "", "-1" });
+}
+
+void SearchPanel::toggleInSelection (int index)
+{
+    if (getResult (index) == nullptr)
+        return;
+    auto newSelection = selection;
+    if (newSelection.count (index) > 0)
+        newSelection.erase (index);
+    else
+        newSelection.insert (index);
+    setSelection (newSelection);
+}
+
+void SearchPanel::setSelection (std::set<int> indices)
+{
+    selection = std::move (indices);
+    map.setMultiSelection (selection);
+    updateSelectedSoundInfo();
+    resized();
+}
+
+void SearchPanel::selectRandomly (int numSounds)
+{
+    if (results == nullptr || results->empty())
+        return;
+    std::vector<int> indices ((size_t) results->size());
+    std::iota (indices.begin(), indices.end(), 0);
+    for (size_t i = indices.size() - 1; i > 0; --i)  // Shuffle
+        std::swap (indices[i], indices[(size_t) random.nextInt ((int) i + 1)]);
+    indices.resize ((size_t) juce::jmin (numSounds, (int) indices.size()));
+    setSelection (std::set<int> (indices.begin(), indices.end()));
+}
+
+void SearchPanel::addSelectionToPreset (bool replace)
+{
+    if (selection.empty())
+        return;
+    if (replace)
+        actions.send (ACTION_CLEAR_ALL_SOUNDS);
+    int numAdded = 0;
+    for (int index : selection)
+        if (const auto* result = getResult (index))
+        {
+            sendAddSound (*result);
+            numAdded += 1;
+        }
+    // Lay out notes for all sounds (including the new ones)
+    actions.send (ACTION_REAPPLY_LAYOUT, { juce::String ((int) getPreset().getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType)) });
+    statusLabel.setText ((replace ? "Replaced the preset sounds with " : "Added ") + juce::String (numAdded) + (numAdded == 1 ? " sound" : " sounds")
+                         + (replace ? juce::String() : juce::String (" to the preset")), juce::dontSendNotification);
+    statusLabel.setColour (juce::Label::textColourId, SourceColours::accent);
+    setSelection ({});
+    updateFromState (getPreset());
+}
+
 void SearchPanel::addResultToPreset (int index)
 {
     const auto* result = getResult (index);
     if (result == nullptr)
         return;
-    // Parameters of ACTION_ADD_SOUND: soundID, name, user, license, previewURL, localFilePath, format, sizeBytes, slices, midiNotes, midiRootNote
-    actions.send (ACTION_ADD_SOUND, { juce::String (result->id), SourceActionSender::sanitize (result->name), SourceActionSender::sanitize (result->username),
-                                      result->license, result->previewURL, "", result->format, juce::String ((int) juce::jmin ((juce::int64) INT_MAX, result->filesize)),
-                                      result->getOnsetTimesAsStrings().joinIntoString (","), "", "-1" });
+    sendAddSound (*result);
     // Lay out notes for all sounds (including the new one)
     const auto preset = getPreset();
     actions.send (ACTION_REAPPLY_LAYOUT, { juce::String ((int) preset.getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType)) });
@@ -404,6 +482,19 @@ void SearchPanel::setPreviewState (int state)
 
 void SearchPanel::updateSelectedSoundInfo()
 {
+    // Several sounds selected: what to do with them
+    const bool multiple = ! selection.empty();
+    for (auto* c : std::initializer_list<juce::Component*> { &addSelectionButton, &replacePresetButton, &clearSelectionButton })
+        c->setVisible (multiple);
+    if (multiple)
+    {
+        for (auto* c : std::initializer_list<juce::Component*> { &playButton, &stopButton, &addButton, &replaceButton, &previewStatusLabel })
+            c->setVisible (false);
+        selectedNameLabel.setText (juce::String ((int) selection.size()) + (selection.size() == 1 ? " sound selected" : " sounds selected"), juce::dontSendNotification);
+        selectedDetailsLabel.setText ("Cmd/Shift+click or long-press sounds in the map to add or remove them from the selection", juce::dontSendNotification);
+        return;
+    }
+    previewStatusLabel.setVisible (true);
     const auto* result = getResult (selectedIndex);
     for (auto* c : std::initializer_list<juce::Component*> { &playButton, &stopButton, &addButton, &replaceButton })
         c->setVisible (result != nullptr);
@@ -562,31 +653,32 @@ void SearchPanel::resized()
     auto b = getLocalBounds();
     const int gap = 8;
 
-    // Search controls: query on the first row, filters and view buttons on the second, acoustic properties below
+    // Search controls: query, license, duration, results and view buttons in one row, acoustic properties and custom
+    // filters below
     const int acousticHeight = layoutAcousticFilters ({ 0, 0, b.getWidth() - 20, 1000 }, false);
     const int customFiltersHeight = layoutCustomFilters ({ 0, 0, b.getWidth() - 20, 1000 }, false);
-    searchCard.setBounds (b.removeFromTop (8 + rowHeight + 6 + rowHeight + 6 + acousticHeight + 6 + customFiltersHeight + 8 + 26));
+    searchCard.setBounds (b.removeFromTop (8 + rowHeight + 6 + acousticHeight + 6 + customFiltersHeight + 8 + 26));
     {
         auto c = searchCard.getContentBounds();
         auto row = c.removeFromTop (rowHeight);
-        searchButton.setBounds (row.removeFromRight (90));
-        row.removeFromRight (6);
-        queryEditor.setBounds (row);
-        c.removeFromTop (6);
-        row = c.removeFromTop (rowHeight);
-        licenseLabel.setBounds (row.removeFromLeft (48));
-        licenseCombo.setBounds (row.removeFromLeft (150));
-        row.removeFromLeft (14);
-        durationLabel.setBounds (row.removeFromLeft (72));
-        minDurationSlider.setBounds (row.removeFromLeft (92));
-        durationToLabel.setBounds (row.removeFromLeft (22));
-        maxDurationSlider.setBounds (row.removeFromLeft (92));
-        row.removeFromLeft (14);
-        maxResultsLabel.setBounds (row.removeFromLeft (50));
-        maxResultsCombo.setBounds (row.removeFromLeft (70));
         mapViewButton.setBounds (row.removeFromRight (56));
         row.removeFromRight (2);
         listViewButton.setBounds (row.removeFromRight (56));
+        row.removeFromRight (14);
+        maxResultsCombo.setBounds (row.removeFromRight (70));
+        maxResultsLabel.setBounds (row.removeFromRight (50));
+        row.removeFromRight (10);
+        maxDurationSlider.setBounds (row.removeFromRight (92));
+        durationToLabel.setBounds (row.removeFromRight (22));
+        minDurationSlider.setBounds (row.removeFromRight (92));
+        durationLabel.setBounds (row.removeFromRight (72));
+        row.removeFromRight (10);
+        licenseCombo.setBounds (row.removeFromRight (150));
+        licenseLabel.setBounds (row.removeFromRight (48));
+        row.removeFromRight (10);
+        searchButton.setBounds (row.removeFromRight (76));
+        row.removeFromRight (6);
+        queryEditor.setBounds (row);
         c.removeFromTop (6);
         layoutAcousticFilters (c.removeFromTop (acousticHeight), true);
         c.removeFromTop (6);
@@ -599,10 +691,19 @@ void SearchPanel::resized()
     }
     b.removeFromTop (gap);
 
-    // Selected sound at the bottom
+    // Selected sound (or sounds) at the bottom
     selectedCard.setBounds (b.removeFromBottom (58));
     {
         auto c = selectedCard.getLocalBounds().reduced (10, 8);
+        if (! selection.empty())
+        {
+            replacePresetButton.setBounds (c.removeFromRight (170).withSizeKeepingCentre (170, 28));
+            c.removeFromRight (6);
+            addSelectionButton.setBounds (c.removeFromRight (120).withSizeKeepingCentre (120, 28));
+            c.removeFromRight (6);
+            clearSelectionButton.setBounds (c.removeFromRight (120).withSizeKeepingCentre (120, 28));
+            c.removeFromRight (10);
+        }
         replaceButton.setBounds (c.removeFromRight (124).withSizeKeepingCentre (124, 28));
         c.removeFromRight (6);
         addButton.setBounds (c.removeFromRight (120).withSizeKeepingCentre (120, 28));
@@ -620,4 +721,11 @@ void SearchPanel::resized()
 
     table.setBounds (b);
     map.setBounds (b);
+    // Random selection, over the top left corner of the results
+    auto randomRow = b.reduced (8).removeFromTop (rowHeight);
+    randomSelectButton.setBounds (randomRow.removeFromLeft (130));
+    randomRow.removeFromLeft (4);
+    randomCountSlider.setBounds (randomRow.removeFromLeft (92));
+    randomSelectButton.toFront (false);
+    randomCountSlider.toFront (false);
 }
