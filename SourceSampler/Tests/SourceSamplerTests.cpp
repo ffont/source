@@ -19,6 +19,9 @@ class SourceSamplerTests : public juce::UnitTest
 public:
     SourceSamplerTests() : juce::UnitTest ("SourceSampler", "Source") {}
 
+    // NOTE: the fixtures of this test live on the stack (one per section, and MSVC may give each its own space), so
+    // keep SourceSampler small: big buffers go on the heap (the Windows main thread has a 1 MB stack)
+
     static constexpr double sampleRate = 44100.0;
     static constexpr int blockSize = 512;
 
