@@ -11,6 +11,7 @@
 #include <JuceHeader.h>
 #include "TestUtils.h"
 #include "SourceSampler.h"
+#include "SourceSystemStats.h"
 #include <thread>
 
 
@@ -116,6 +117,16 @@ public:
             f.send (ACTION_REMOVE_SOUND, { uuid });
             expect (TestUtils::runMessageLoopUntil ([&] { return f.numSounds() == 0; }, 2000), "Sound was not removed");
             expectEquals (TestUtils::rms (f.process ({}, 2)), 0.0f);
+        }
+
+        beginTest ("CPU load and memory are measured (for the meter in the header)");
+        {
+            Fixture f;
+            f.addLocalSound ("a", 440.0);
+            f.send (ACTION_PLAY_SOUND, { f.preset().getChild (0).getProperty (SourceIDs::uuid).toString() });
+            f.process ({}, 50);
+            expectGreaterThan (f.sampler.getCpuLoad(), 0.0);
+            expectGreaterThan ((double) SourceSystemStats::getProcessMemoryBytes(), 1.0e6, "The process uses more than 1 MB");
         }
 
         beginTest ("Previews publish the samples they play (for the search map)");

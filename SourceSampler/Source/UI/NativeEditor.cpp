@@ -7,6 +7,7 @@
 */
 
 #include "NativeEditor.h"
+#include "SourceSystemStats.h"
 #include "SourceUIBinaryData.h"
 #if JucePlugin_Build_Standalone
  #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
@@ -45,6 +46,37 @@ void LevelMetersComponent::paint (juce::Graphics& g)
         auto inner = meter.reduced (1.0f);
         g.fillRect (horizontal ? inner.removeFromLeft (inner.getWidth() * proportion) : inner.removeFromBottom (inner.getHeight() * proportion));
     }
+}
+
+void SystemMeterComponent::setValues (double newCpuLoad, juce::int64 newMemoryBytes)
+{
+    newCpuLoad = std::round (newCpuLoad * 100.0) / 100.0;  // Repaint only for visible changes
+    if (newCpuLoad == cpuLoad && newMemoryBytes == memoryBytes)
+        return;
+    cpuLoad = newCpuLoad;
+    memoryBytes = newMemoryBytes;
+    const juce::String memory = memoryBytes >= 0 ? juce::String (juce::roundToInt ((double) memoryBytes / (1024.0 * 1024.0))) + " MB" : juce::String ("unknown");
+    setTooltip ("Audio CPU: " + juce::String (juce::roundToInt (cpuLoad * 100.0)) + "% of the time available for each audio block\nMemory: " + memory);
+    repaint();
+}
+
+void SystemMeterComponent::paint (juce::Graphics& g)
+{
+    // Two lines: "CPU" and a bar, and the memory (MB)
+    auto b = getLocalBounds().toFloat();
+    auto top = b.removeFromTop (b.getHeight() / 2.0f);
+    g.setFont (juce::Font (juce::FontOptions (9.0f)));
+    g.setColour (SourceColours::dimText);
+    g.drawText ("CPU", top.removeFromLeft (22.0f), juce::Justification::centredLeft, false);
+    auto bar = top.withSizeKeepingCentre (top.getWidth(), 5.0f);
+    g.setColour (SourceColours::control);
+    g.fillRoundedRectangle (bar, 1.5f);
+    const float proportion = (float) juce::jlimit (0.0, 1.0, cpuLoad);
+    g.setColour (cpuLoad > 0.7 ? SourceColours::warning : SourceColours::accent);
+    g.fillRoundedRectangle (bar.withWidth (juce::jmax (1.5f, bar.getWidth() * proportion)), 1.5f);
+    g.setColour (SourceColours::dimText);
+    g.drawText (memoryBytes >= 0 ? juce::String (juce::roundToInt ((double) memoryBytes / (1024.0 * 1024.0))) + " MB" : juce::String ("-"),
+                b, juce::Justification::centredLeft, false);
 }
 
 //==============================================================================
@@ -194,6 +226,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     content.addAndMakeVisible (bpmSourceLabel);
     levelMeters.setTooltip ("Output level");
     content.addAndMakeVisible (levelMeters);
+    content.addAndMakeVisible (systemMeter);
     muteButton.setClickingTogglesState (true);
     muteButton.setToggleState (sourceSampler.isOutputMuted(), juce::dontSendNotification);
     muteButton.setIcon (sourceSampler.isOutputMuted() ? IconButton::Icon::speakerMuted : IconButton::Icon::speaker);
@@ -692,6 +725,16 @@ void SourceNativeEditor::timerCallback()
     soundEditor.setPlayheads (playheads);
     soundEditor.updateModulatorScopes();
     levelMeters.setLevels (sourceSampler.getOutputLevels());
+    {
+        // CPU load (every frame) and memory (once per second, it is a system call)
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        if (now - lastMemoryCheckTime > 1000.0)
+        {
+            lastMemoryCheckTime = now;
+            memoryBytes = SourceSystemStats::getProcessMemoryBytes();
+        }
+        systemMeter.setValues (sourceSampler.getCpuLoad(), memoryBytes);
+    }
     searchPanel.setPreviewState ((int) sourceSampler.getPreviewState());
     if (searchPanel.isShowing())
         searchPanel.updatePlayingPreviews (sourceSampler.getPlayingPreviews());
@@ -787,13 +830,15 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const auto& title = titleImage.getImage();
     const float titleAspect = title.isValid() ? (float) title.getWidth() / (float) title.getHeight() : 3.0f;
     titleImage.setBounds (header.removeFromLeft (juce::roundToInt ((float) (header.getHeight() - 10) * titleAspect)).reduced (0, 5));
-    // Right side: tabs, mute button and output meters (vertical)
+    // Right side: tabs, mute button, output meters (vertical) and the CPU/memory meter
+    systemMeter.setBounds (header.removeFromRight (46).withSizeKeepingCentre (46, 26));
+    header.removeFromRight (8);
     levelMeters.setBounds (header.removeFromRight (16).withSizeKeepingCentre (16, 36));
     header.removeFromRight (8);
     muteButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 30));
     header.removeFromRight (10);
     const auto tabButtons = getTabButtons();
-    const int tabWidth = tabButtons.size() > 3 ? 76 : 84;
+    const int tabWidth = 44;  // Icons
     auto tabs = header.removeFromRight ((int) tabButtons.size() * tabWidth).withSizeKeepingCentre ((int) tabButtons.size() * tabWidth, 28);
     for (auto* button : tabButtons)
         button->setBounds (tabs.removeFromLeft (tabWidth));
@@ -806,7 +851,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     {
         // All the space not needed by the voices (see below), up to 320 px
         const int voicesGroupWidth = 8 * 17 + 6 + 2 * 20 + 20;
-        auto presetArea = header.removeFromLeft (juce::jlimit (180, 360, header.getWidth() - voicesGroupWidth));
+        auto presetArea = header.removeFromLeft (juce::jlimit (180, 400, header.getWidth() - voicesGroupWidth));
         auto row1 = presetArea.removeFromTop (20);
         auto row2 = presetArea.removeFromBottom (20);
         previousPresetButton.setBounds (row1.removeFromLeft (22));

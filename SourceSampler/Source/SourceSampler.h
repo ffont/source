@@ -249,6 +249,9 @@ public:
         read the history of its modulators). */
     void forEachVoicePlayingSound(const juce::String& soundUUID, const std::function<void(int, const SourceSamplerVoice&)>& callback);
     std::vector<float> getOutputLevels();
+    /** Proportion (0..1, can exceed 1 when overloaded) of the time available for each audio block that the sampler
+        takes to process it (smoothed). Any thread. */
+    double getCpuLoad() const { return processLoad.getLoadAsProportion(); }
     bool isQueryingSounds() const noexcept { return isQuerying.load(); }
     int getLastReceivedMidiNote() const noexcept { return lastReceivedMIDINoteNumber.load(); }
     int getLastReceivedMidiCC() const noexcept { return lastReceivedMIDIControllerNumber.load(); }
@@ -351,6 +354,7 @@ private:
         std::unique_ptr<PreviewScope> scope = std::make_unique<PreviewScope>();  // On the heap: the sampler is kept small
     };
     std::unique_ptr<PreviewScope> mainPreviewScope = std::make_unique<PreviewScope>();
+    juce::AudioProcessLoadMeasurer processLoad;
     std::array<HoverPreview, 10> hoverPreviews;
     juce::AudioBuffer<float> hoverPreviewBuffer;  // Audio thread
     DownloadPool::CancelFlag hoverPreviewDownloadsCancelFlag = DownloadPool::makeCancelFlag();

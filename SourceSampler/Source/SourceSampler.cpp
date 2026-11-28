@@ -224,6 +224,7 @@ void SourceSampler::prepareToPlay (double _sampleRate, int _samplesPerBlock)
     blockSize = _samplesPerBlock;
     
     DBG("Called prepareToPlay with sampleRate " + (juce::String)sampleRate + " and block size " + (juce::String)blockSize);
+    processLoad.reset (sampleRate, blockSize);
     
     // Prepare sampler
     sampler.prepare ({ sampleRate, (juce::uint32) blockSize, 2 });
@@ -270,6 +271,7 @@ void SourceSampler::releaseResources()
 
 void SourceSampler::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
+    const juce::AudioProcessLoadMeasurer::ScopedTimer loadTimer (processLoad, buffer.getNumSamples());
     // Check if there are MIDI CC message in the buffer which are directed to the channel we're listening to
     // and store if we're receiving any message and the last MIDI CC controller number (if there's any)
     // Also get timestamp of the last received message
