@@ -83,6 +83,20 @@ void SoundMapComponent::setMultiSelection (std::set<int> indices)
     repaint();
 }
 
+void SoundMapComponent::setPlayingSounds (std::vector<PlayingSound> sounds)
+{
+    if (sounds.empty() && playingSounds.empty())
+        return;
+    playingSounds = std::move (sounds);
+    repaint();
+}
+
+void SoundMapComponent::advanceAnimations()
+{
+    if (results != nullptr && ! results->empty() && isShowing())
+        repaint();
+}
+
 void SoundMapComponent::setHighlightedIds (std::set<int> ids)
 {
     if (ids == highlightedIds)
@@ -144,6 +158,14 @@ void SoundMapComponent::paint (juce::Graphics& g)
     auto bounds = getLocalBounds().toFloat();
     g.setColour (juce::Colours::black);
     g.fillRoundedRectangle (bounds, 5.0f);
+    if (results != nullptr && ! results->empty())
+    {
+        // A faint glow in the middle of the canvas
+        juce::ColourGradient glow (SourceColours::accent.withAlpha (0.07f), bounds.getCentre(),
+                                   juce::Colours::transparentBlack, bounds.getTopLeft(), true);
+        g.setGradientFill (glow);
+        g.fillRoundedRectangle (bounds, 5.0f);
+    }
     g.setColour (SourceColours::control);
     g.drawRoundedRectangle (bounds.reduced (0.5f), 5.0f, 1.0f);
 
@@ -163,23 +185,62 @@ void SoundMapComponent::paint (juce::Graphics& g)
 
         // Sounds. Circles grow when zooming in, but less than the distances between them (so very close sounds can
         // be separated by zooming, while still feeling that you get closer)
+        // The circles "breathe" (their radius changes slowly by a few percent, each one with its own phase), have a
+        // soft glow, and the ones being played follow their level
         const float radius = getDotRadius();
+        const double time = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        std::map<int, const PlayingSound*> playingByIndex;
+        for (const auto& playing : playingSounds)
+            playingByIndex[playing.index] = &playing;
         for (int i = 0; i < (int) results->size(); ++i)
         {
             const auto& r = (*results)[(size_t) i];
             if (! r.hasPosition)
                 continue;
             const auto p = getScreenPosition (i);
-            if (! bounds.expanded (radius).contains (p))
+            if (! bounds.expanded (radius * 2.0f).contains (p))
                 continue;
-            g.setColour (r.getColour().withAlpha (0.5f));
-            g.fillEllipse (p.x - radius, p.y - radius, radius * 2.0f, radius * 2.0f);
+            const float dotRadius = radius * (1.0f + 0.07f * (float) std::sin (time * 1.1 + (double) i * 2.399));
+            const auto playing = playingByIndex.find (i);
+            const float alpha = playing != playingByIndex.end() ? 0.35f + 0.65f * juce::jlimit (0.0f, 1.0f, playing->second->level * 4.0f) : 0.5f;
+            g.setColour (r.getColour().withAlpha (0.07f));
+            g.fillEllipse (juce::Rectangle<float> (dotRadius * 3.6f, dotRadius * 3.6f).withCentre (p));
+            g.setColour (r.getColour().withAlpha (alpha));
+            g.fillEllipse (p.x - dotRadius, p.y - dotRadius, dotRadius * 2.0f, dotRadius * 2.0f);
             if (highlightedIds.count (r.id) > 0)
             {
                 // Sounds already in the preset
                 g.setColour (SourceColours::background);
                 g.fillEllipse (p.x - 2.0f, p.y - 2.0f, 4.0f, 4.0f);
             }
+        }
+
+        // Circular oscilloscopes around the sounds being played (between the circle and twice its radius)
+        for (const auto& playing : playingSounds)
+        {
+            if (playing.index < 0 || playing.index >= (int) results->size() || playing.samples.size() < 8
+                || ! (*results)[(size_t) playing.index].hasPosition)
+                continue;
+            const auto centre = getScreenPosition (playing.index);
+            const float middle = radius * 1.5f, amplitude = radius * 0.5f;
+            // Normalised so that quiet sounds are visible too
+            float peak = 0.05f;
+            for (auto sample : playing.samples)
+                peak = juce::jmax (peak, std::abs (sample));
+            juce::Path ring;
+            const int n = (int) playing.samples.size();
+            for (int k = 0; k <= n; ++k)
+            {
+                const float angle = juce::MathConstants<float>::twoPi * (float) k / (float) n - juce::MathConstants<float>::halfPi;
+                const float value = playing.samples[(size_t) (k % n)] / peak;
+                const auto point = centre.getPointOnCircumference (middle + amplitude * juce::jlimit (-1.0f, 1.0f, value), angle);
+                if (k == 0)
+                    ring.startNewSubPath (point);
+                else
+                    ring.lineTo (point);
+            }
+            g.setColour ((*results)[(size_t) playing.index].getColour().brighter (0.6f).withAlpha (0.9f));
+            g.strokePath (ring, juce::PathStrokeType (1.2f));
         }
 
         // Sounds of the multiple selection

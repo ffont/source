@@ -246,6 +246,11 @@ void SearchPanel::changeListenerCallback (juce::ChangeBroadcaster*)
     {
         results = newResults;
         selectedIndex = -1;
+        // Previews are downloaded as "preview-<last part of the URL>" (see SourceSampler::previewFile)
+        resultIndexByPreviewFile.clear();
+        if (results != nullptr)
+            for (int i = 0; i < (int) results->size(); ++i)
+                resultIndexByPreviewFile["preview-" + (*results)[(size_t) i].previewURL.fromLastOccurrenceOf ("/", false, false)] = i;
         selection.clear();
         map.setMultiSelection ({});
         for (auto* c : std::initializer_list<juce::Component*> { &randomSelectButton, &randomCountSlider })
@@ -320,6 +325,36 @@ void SearchPanel::selectResult (int index, bool play)
     updateSelectedSoundInfo();
     if (play && result->previewURL.isNotEmpty())
         actions.send (ACTION_PLAY_SOUND_FILE_FROM_PATH, { result->previewURL });
+}
+
+void SearchPanel::updatePlayingPreviews (const std::vector<SourceSampler::PlayingPreview>& previews)
+{
+    std::vector<SoundMapComponent::PlayingSound> playing;
+    for (const auto& preview : previews)
+    {
+        auto it = resultIndexByPreviewFile.find (preview.fileName);
+        if (it == resultIndexByPreviewFile.end() || preview.scope == nullptr)
+            continue;
+        // The last samples (only the half of the buffer that the audio thread isn't writing)
+        constexpr int numSamples = SourceSampler::PreviewScope::size / 2;
+        const auto count = preview.scope->count.load (std::memory_order_acquire);
+        if (count < (uint32_t) numSamples)
+            continue;
+        SoundMapComponent::PlayingSound sound;
+        sound.index = it->second;
+        float sumOfSquares = 0.0f;
+        for (int k = 0; k < numSamples; ++k)
+        {
+            const float sample = preview.scope->getSample (count - (uint32_t) numSamples + (uint32_t) k);
+            sumOfSquares += sample * sample;
+            if (k % 2 == 0)  // 256 points around the circle
+                sound.samples.push_back (sample);
+        }
+        sound.level = std::sqrt (sumOfSquares / (float) numSamples);
+        playing.push_back (std::move (sound));
+    }
+    map.setPlayingSounds (std::move (playing));
+    map.advanceAnimations();
 }
 
 void SearchPanel::sendAddSound (const FreesoundSearchResult& result)

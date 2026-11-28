@@ -18,7 +18,7 @@
 namespace SourceColours
 {
     const juce::Colour background   { 0xff000000 };
-    const juce::Colour card         { 0xff1e1e1e };
+    const juce::Colour card         { 0xff141414 };
     const juce::Colour control      { 0xff404040 };
     const juce::Colour controlHover { 0xff777676 };
     const juce::Colour accent       { 0xff4eb8a4 };  // rgb(78,184,164)

@@ -198,7 +198,7 @@ public:
         const auto handle = getHandlePosition();
         g.setColour (SourceColours::text.withAlpha (0.35f));
         g.drawVerticalLine ((int) handle.x, plot.getY(), plot.getBottom());
-        g.setColour (dragging ? SourceColours::text : SourceColours::warning);
+        g.setColour (dragging ? SourceColours::text : accentColour);
         g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (handle));
         g.setColour (SourceColours::background);
         g.drawEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (handle), 1.5f);

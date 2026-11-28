@@ -179,6 +179,38 @@ public:
             n += preview.transport.isPlaying() ? 1 : 0;
         return n;
     }
+    /** The last samples (mono) played by a preview player, written by the audio thread (for the UI: the circles of
+        the search map show the level and the waveform of the sounds being previewed). Read them from the message
+        thread: positions in [count - size / 2, count) are safe to read. */
+    struct PreviewScope
+    {
+        static constexpr int size = 1024;
+        std::array<std::atomic<float>, size> samples {};
+        std::atomic<uint32_t> count { 0 };
+        float getSample (uint32_t position) const noexcept { return samples[position % size].load (std::memory_order_relaxed); }
+        void write (const juce::AudioBuffer<float>& buffer, int numSamples) noexcept  // Audio thread
+        {
+            uint32_t position = count.load (std::memory_order_relaxed);
+            const int numChannels = juce::jmax (1, juce::jmin (2, buffer.getNumChannels()));
+            for (int i = 0; i < numSamples; ++i)
+            {
+                float sum = 0.0f;
+                for (int ch = 0; ch < numChannels; ++ch)
+                    sum += buffer.getSample (ch, i);
+                samples[(position++) % size].store (sum / (float) numChannels, std::memory_order_relaxed);
+            }
+            count.store (position, std::memory_order_release);
+        }
+    };
+    /** A preview being played: the name of its file (the downloaded previews are named "preview-<name in the URL>")
+        and its scope. Message thread. */
+    struct PlayingPreview
+    {
+        juce::String fileName;
+        const PreviewScope* scope = nullptr;
+    };
+    std::vector<PlayingPreview> getPlayingPreviews() const;
+
     enum class PreviewState { idle, loading, playing, failed };
     /** Mutes the output (and previews). Can be called from any thread. */
     void setOutputMuted (bool muted) { outputMuted = muted; }
@@ -315,7 +347,10 @@ private:
         std::unique_ptr<juce::AudioFormatReaderSource> reader;  // Declared first: the transport (which uses it) is destroyed first
         juce::AudioTransportSource transport;
         double startTime = 0.0;
+        juce::String fileName;  // Message thread
+        PreviewScope scope;
     };
+    PreviewScope mainPreviewScope;
     std::array<HoverPreview, 10> hoverPreviews;
     juce::AudioBuffer<float> hoverPreviewBuffer;  // Audio thread
     DownloadPool::CancelFlag hoverPreviewDownloadsCancelFlag = DownloadPool::makeCancelFlag();

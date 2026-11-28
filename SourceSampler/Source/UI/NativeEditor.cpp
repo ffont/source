@@ -685,6 +685,8 @@ void SourceNativeEditor::timerCallback()
     soundEditor.updateModulatorScopes();
     levelMeters.setLevels (sourceSampler.getOutputLevels());
     searchPanel.setPreviewState ((int) sourceSampler.getPreviewState());
+    if (searchPanel.isShowing())
+        searchPanel.updatePlayingPreviews (sourceSampler.getPlayingPreviews());
 
     queryLoadingIndicator.setActive (sourceSampler.isQueryingSounds());
 }

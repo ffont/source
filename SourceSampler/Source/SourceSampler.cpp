@@ -295,8 +295,10 @@ void SourceSampler::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
     
-    // Render preview player into buffer
+    // Render preview player into buffer (and keep its last samples for the UI)
     transportSource.getNextAudioBlock(juce::AudioSourceChannelInfo(buffer));
+    if (transportSource.isPlaying())
+        mainPreviewScope.write(buffer, buffer.getNumSamples());
     
     // Add the polyphonic previews (the scratch buffer is only reallocated for unusually big blocks)
     for (auto& preview : hoverPreviews){
@@ -307,6 +309,7 @@ void SourceSampler::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         juce::AudioSourceChannelInfo info (&hoverPreviewBuffer, 0, buffer.getNumSamples());
         info.clearActiveBufferRegion();
         preview.transport.getNextAudioBlock(info);
+        preview.scope.write(hoverPreviewBuffer, buffer.getNumSamples());
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             buffer.addFrom(ch, 0, hoverPreviewBuffer, ch, 0, buffer.getNumSamples());
     }
@@ -1993,6 +1996,18 @@ void SourceSampler::startHoverPreview(const juce::File& file)
     voice->transport.setPosition(0.0);
     voice->transport.start();
     voice->startTime = juce::Time::getMillisecondCounterHiRes();
+    voice->fileName = file.getFileName();
+}
+
+std::vector<SourceSampler::PlayingPreview> SourceSampler::getPlayingPreviews() const
+{
+    std::vector<PlayingPreview> playing;
+    if (transportSource.isPlaying())
+        playing.push_back({ juce::File(currentlyLoadedPreviewFilePath).getFileName(), &mainPreviewScope });
+    for (const auto& preview : hoverPreviews)
+        if (preview.transport.isPlaying())
+            playing.push_back({ preview.fileName, &preview.scope });
+    return playing;
 }
 
 SourceSampler::PreviewState SourceSampler::getPreviewState() const

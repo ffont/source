@@ -393,7 +393,7 @@ void SoundListComponent::paint (juce::Graphics&) {}
 void SoundListComponent::showRecomputeLayoutMenu()
 {
     juce::PopupMenu menu;
-    menu.addSectionHeader ("Map the notes to the sounds");
+    menu.setLookAndFeel (&getLookAndFeel());  // The same style as the other menus (the default look and feel otherwise)
     menu.addItem (NOTE_MAPPING_TYPE_CONTIGUOUS + 1, "Contiguous (a range of notes per sound)");
     menu.addItem (NOTE_MAPPING_TYPE_INTERLEAVED + 1, "Interleaved (consecutive notes, different sounds)");
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&recomputeLayoutButton),
