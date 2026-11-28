@@ -1811,8 +1811,8 @@ void SoundEditorComponent::updateFromState()
     }
 
     // The waveform in the colour of the sound (its position in the preset, as in the list of sounds and the keyboard)
+    int soundIndex = 0;
     {
-        int soundIndex = 0;
         for (const auto& child : soundState.getParent())
         {
             if (child == soundState)
@@ -1821,11 +1821,17 @@ void SoundEditorComponent::updateFromState()
                 soundIndex += 1;
         }
         waveform.setWaveformColour (SourceColours::voiceColour (soundIndex));
+        if (soundColour != SourceColours::voiceColour (soundIndex))
+        {
+            soundColour = SourceColours::voiceColour (soundIndex);
+            repaint();
+        }
     }
 
     // Title and details
     juce::ValueTree firstSample = soundState.getChildWithName (SourceIDs::SOUND_SAMPLE);
-    titleLabel.setText (firstSample.getProperty (SourceIDs::name, "(no name)").toString(), juce::dontSendNotification);
+    // The number of the sound, as in the list of sounds and the keyboard
+    titleLabel.setText (juce::String (soundIndex + 1) + ". " + firstSample.getProperty (SourceIDs::name, "(no name)").toString(), juce::dontSendNotification);
     juce::StringArray details;
     if (firstSample.getProperty (SourceIDs::username).toString().isNotEmpty())
         details.add ("by " + firstSample.getProperty (SourceIDs::username).toString());
@@ -1976,6 +1982,13 @@ void SoundEditorComponent::paint (juce::Graphics& g)
 {
     g.setColour (SourceColours::card);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
+    if (soundUUID.isNotEmpty())
+    {
+        // The colour of the sound, as in the list of sounds: a bar to the left of the title and details
+        g.setColour (soundColour.withAlpha (0.8f));
+        g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, (float) titleLabel.getY() + 2.0f, 4.0f,
+                                                        (float) (detailsLabel.getBottom() - titleLabel.getY()) - 4.0f), 2.0f);
+    }
 }
 
 void SoundEditorComponent::resized()

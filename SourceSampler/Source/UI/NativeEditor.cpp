@@ -343,7 +343,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     content.addAndMakeVisible (soundEditor);
 
     // Keyboard
-    keyboard.setAvailableRange (21, 108);
+    keyboard.setAvailableRange (0, 127);  // All MIDI notes (sounds can be mapped to any of them)
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffe8e8e8));
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff202020));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff606060));
@@ -605,7 +605,15 @@ void SourceNativeEditor::updateFromState()
     if (! presetSlotsCombo.isPopupActive())
         presetSlotsCombo.setSelectedId (presetIndex >= 0 ? presetIndex + 1 : 0, juce::dontSendNotification);
     settingsPanel->updateFromState (state);
-    keyboardLayoutRow.setNotesOfSounds (SourceHelpers::getMappedNotesOfSounds (preset));
+    {
+        auto notesOfSounds = SourceHelpers::getMappedNotesOfSounds (preset);
+        if (notesOfSounds != lastNotesOfSounds)
+        {
+            lastNotesOfSounds = notesOfSounds;
+            keyboardLayoutRow.setNotesOfSounds (std::move (notesOfSounds));
+            scrollKeyboardToMappedNotes();  // When the mapping changes, show where the sounds start
+        }
+    }
     {
         const int numVoices = preset.getProperty (SourceIDs::numVoices, SourceDefaults::numVoices);
         fewerVoicesButton.setEnabled (numVoices > 1);
@@ -721,6 +729,18 @@ void SourceNativeEditor::filesDropped (const juce::StringArray& files, int, int)
         const int layout = getPresetState().getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType);
         sendAction (ACTION_REAPPLY_LAYOUT, { juce::String (layout) });
     }
+}
+
+void SourceNativeEditor::scrollKeyboardToMappedNotes()
+{
+    // Start at the C at or below the lowest mapped note
+    juce::BigInteger all;
+    for (const auto& notes : lastNotesOfSounds)
+        all |= notes;
+    const int lowest = all.findNextSetBit (0);
+    const int firstKey = lowest >= 0 ? lowest - (lowest % 12) : 24;
+    if (keyboard.getLowestVisibleKey() != firstKey)
+        keyboard.setLowestVisibleKey (firstKey);
 }
 
 void SourceNativeEditor::paint (juce::Graphics& g)
@@ -841,7 +861,8 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
     keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
     {
-        // Show as many keys as fit with a comfortable key width (bigger on touch screens), starting from C1
+        // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
+        // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
        #if JUCE_IOS
         const float targetKeyWidth = 30.0f;
        #else
@@ -849,7 +870,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
        #endif
         const int numWhiteKeys = juce::jlimit (15, 52, juce::roundToInt ((float) keyboard.getWidth() / targetKeyWidth));
         keyboard.setKeyWidth ((float) keyboard.getWidth() / (float) numWhiteKeys);
-        keyboard.setLowestVisibleKey (numWhiteKeys > 36 ? 24 : 36);
+        scrollKeyboardToMappedNotes();
     }
     b.removeFromBottom (8);
 

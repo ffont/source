@@ -174,19 +174,12 @@ public:
             return;
         }
 
-        // The colour of the sound (the same as in the keyboard layout row) and activity indicator: the dot is dim
-        // while the sound is silent and bright (with a ring) while it plays
+        // The colour of the sound (the same as in the keyboard layout row), as a bar on the left that lights up
+        // (wider and brighter) while the sound plays
         const auto soundColour = SourceColours::voiceColour (row - 1);
-        g.setColour (soundColour.withAlpha (0.8f));
-        g.fillRoundedRectangle (bounds.withWidth (3.0f).withTrimmedTop (3.0f).withTrimmedBottom (3.0f), 1.5f);
-        auto indicator = content.removeFromLeft (12).withSizeKeepingCentre (10, 10).toFloat();
-        g.setColour (numActiveVoices > 0 ? soundColour : soundColour.withAlpha (0.4f));
-        g.fillEllipse (indicator.reduced (1.0f));
-        if (numActiveVoices > 0)
-        {
-            g.setColour (SourceColours::text);
-            g.drawEllipse (indicator, 1.2f);
-        }
+        const bool playing = numActiveVoices > 0;
+        g.setColour (playing ? soundColour.brighter (0.3f) : soundColour.withAlpha (0.8f));
+        g.fillRoundedRectangle (bounds.withWidth (playing ? 6.0f : 4.0f).withTrimmedTop (3.0f).withTrimmedBottom (3.0f), 2.0f);
         content.removeFromLeft (6);
 
         auto topLine = content.removeFromTop (content.getHeight() / 2);
