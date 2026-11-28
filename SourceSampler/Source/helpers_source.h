@@ -164,6 +164,23 @@ namespace SourceHelpers
         return std::abs (1.2 * h2 * a);
     }
 
+    inline bool sameAdsrParameters (const juce::ADSR::Parameters& a, const juce::ADSR::Parameters& b)
+    {
+        return a.attack == b.attack && a.decay == b.decay && a.sustain == b.sustain && a.release == b.release;
+    }
+
+    /** Envelope times (seconds, 0..maxSeconds) as a position (0..1) of their controls and back: exponential, so that
+        short times have more resolution (with curve 6 and 20 s: 0.25 -> 0.17 s, 0.5 -> 0.95 s, 0.75 -> 4.4 s). */
+    constexpr double envelopeTimeControlCurve = 6.0;
+    inline double envelopeTimeFromProportion (double proportion, double maxSeconds)
+    {
+        return maxSeconds * (std::exp (envelopeTimeControlCurve * juce::jlimit (0.0, 1.0, proportion)) - 1.0) / (std::exp (envelopeTimeControlCurve) - 1.0);
+    }
+    inline double envelopeTimeToProportion (double seconds, double maxSeconds)
+    {
+        return juce::jlimit (0.0, 1.0, std::log1p (juce::jlimit (0.0, maxSeconds, seconds) / maxSeconds * (std::exp (envelopeTimeControlCurve) - 1.0)) / envelopeTimeControlCurve);
+    }
+
     /** Time of the envelope graphs' horizontal axis at which a playing note is drawn. The graphs draw the attack and
         decay, then the sustain for holdTime and then the release: a held note moves along attack and decay and then
         through the sustain part (staying at its end), and a released note moves along the release part. */
@@ -541,7 +558,7 @@ namespace SourceHelpers
     }
 
     constexpr float minLfoRate = 0.01f, maxLfoRate = 30.0f;  // Hz
-    constexpr float maxModulatorEnvelopeTime = 10.0f;  // Seconds
+    constexpr float maxModulatorEnvelopeTime = 20.0f;  // Seconds
     constexpr double minBpm = 20.0, maxBpm = 300.0;
 
     /** Note divisions for synced LFOs (rate: one LFO cycle per division; attack: the attack lasts one division):

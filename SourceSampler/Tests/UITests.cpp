@@ -224,6 +224,30 @@ public:
     }
 };
 
+class EnvelopeTimeControlTests : public juce::UnitTest
+{
+public:
+    EnvelopeTimeControlTests() : juce::UnitTest ("Envelope time controls", "Source") {}
+
+    void runTest() override
+    {
+        beginTest ("Envelope time sliders parse and show ms and s");
+        juce::Slider slider;
+        SourceControls::setEnvelopeTimeRange (slider, 20.0);
+        expectWithinAbsoluteError (slider.getValueFromText ("10 ms"), 0.01, 1.0e-9);
+        expectWithinAbsoluteError (slider.getValueFromText ("2.5 s"), 2.5, 1.0e-9);
+        slider.setValue (2.5);
+        expectWithinAbsoluteError (slider.getValueFromText ("3"), 3.0, 1.0e-9, "Plain numbers are in the unit shown (s)");
+        slider.setValue (0.01);
+        expectWithinAbsoluteError (slider.getValueFromText ("30"), 0.03, 1.0e-9, "Plain numbers are in the unit shown (ms)");
+        expectEquals (slider.getTextFromValue (slider.getValue()), juce::String ("10 ms"));
+        slider.setValue (slider.getValueFromText ("10 ms"));
+        expectWithinAbsoluteError (slider.getValue(), 0.01, 1.0e-9);
+        expectWithinAbsoluteError (slider.proportionOfLengthToValue (0.5), SourceHelpers::envelopeTimeFromProportion (0.5, 20.0), 1.0e-9);
+    }
+};
+
 static SoundMapTests soundMapTests;
 static SearchPanelTests searchPanelTests;
 static SpectrumPerformanceTests spectrumPerformanceTests;
+static EnvelopeTimeControlTests envelopeTimeControlTests;

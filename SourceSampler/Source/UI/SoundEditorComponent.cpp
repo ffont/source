@@ -507,10 +507,26 @@ ParameterControl::ParameterControl (const SoundParameterInfo& infoToUse, std::fu
         const juce::String name (info.name);
         if (name == "filterCutoff" || name == "freezePlayheadSpeed" || name == "loopXFadeNSamples")
             range.setSkewForCentre (name == "filterCutoff" ? 1000.0 : (name == "loopXFadeNSamples" ? 2000.0 : 300.0));
-        else if (name == "attack" || name == "decay" || name == "release" || name == "filterAttack" || name == "filterDecay" || name == "filterRelease")
-            range.setSkewForCentre (0.15);
         slider->setNormalisableRange (range);
         slider->setNumDecimalPlacesToDisplay (info.isInt ? 0 : (info.maxValue - info.minValue > 50.0f ? 1 : 2));
+        if (isEnvelopeTimeParameter (name))
+            SourceControls::setEnvelopeTimeRange (*slider, info.maxValue);
+        if (name == "filterCutoff")
+        {
+            slider->textFromValueFunction = [] (double hz) { return hz < 1000.0 ? juce::String (juce::roundToInt (hz)) + " Hz" : juce::String (hz / 1000.0, 2) + " kHz"; };
+            slider->valueFromTextFunction = [] (const juce::String& text)
+            {
+                const auto trimmed = text.trim().toLowerCase();
+                return trimmed.getDoubleValue() * (trimmed.endsWith ("khz") || trimmed.endsWith ("k") ? 1000.0 : 1.0);
+            };
+            slider->updateText();
+        }
+        if (isKnobParameter (name))
+        {
+            knob = true;
+            SourceControls::makeKnob (*slider);
+            label.setJustificationType (juce::Justification::centred);
+        }
         slider->setDoubleClickReturnValue (true, info.defaultValue);
         slider->onValueChange = [this] { onChange (info, (float) slider->getValue()); };
         addAndMakeVisible (*slider);
@@ -533,9 +549,27 @@ bool ParameterControl::isBeingEdited() const
     return (slider != nullptr && slider->isMouseButtonDown()) || (comboBox != nullptr && comboBox->isPopupActive());
 }
 
+bool ParameterControl::isKnobParameter (const juce::String& name)
+{
+    return isEnvelopeTimeParameter (name) || name == "sustain" || name == "filterSustain"
+        || name == "filterCutoff" || name == "filterRessonance" || name == "pitchShift";
+}
+
+bool ParameterControl::isEnvelopeTimeParameter (const juce::String& name)
+{
+    return name == "attack" || name == "decay" || name == "release" || name == "filterAttack" || name == "filterDecay" || name == "filterRelease";
+}
+
 void ParameterControl::resized()
 {
     auto b = getLocalBounds();
+    if (knob)
+    {
+        // Name above the knob, value below it
+        label.setBounds (b.removeFromTop (15));
+        slider->setBounds (b);
+        return;
+    }
     label.setBounds (b.removeFromLeft (96));
     if (slider != nullptr)        slider->setBounds (b);
     else if (comboBox != nullptr) comboBox->setBounds (b.withSizeKeepingCentre (b.getWidth(), 20));
@@ -758,9 +792,23 @@ ModulatorsComponent::LabelledSlider::LabelledSlider (const juce::String& name)
     addAndMakeVisible (slider);
 }
 
+void ModulatorsComponent::LabelledSlider::setKnob()
+{
+    knob = true;
+    SourceControls::makeKnob (slider, 52);
+    label.setJustificationType (juce::Justification::centred);
+    resized();
+}
+
 void ModulatorsComponent::LabelledSlider::resized()
 {
     auto b = getLocalBounds();
+    if (knob)
+    {
+        label.setBounds (b.removeFromTop (14));
+        slider.setBounds (b);
+        return;
+    }
     const int labelWidth = label.getText().length() > 4 ? 44 : (label.getText().length() > 1 ? 36 : 16);
     label.setBounds (b.removeFromLeft (labelWidth));
     slider.setBounds (b);
@@ -901,12 +949,14 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
     else if (type == SourceHelpers::ModulatorType::adsr)
     {
         const double maxTime = SourceHelpers::maxModulatorEnvelopeTime;
-        setUp (attack, 0.0, maxTime, 0.01, SourceDefaults::modAttack, "Attack time (seconds)");
-        setUp (decay, 0.0, maxTime, 0.01, SourceDefaults::modDecay, "Decay time (seconds)");
+        setUp (attack, 0.0, maxTime, 0.01, SourceDefaults::modAttack, "Attack time");
+        setUp (decay, 0.0, maxTime, 0.01, SourceDefaults::modDecay, "Decay time");
         setUp (sustain, 0.0, 1.0, 0.01, SourceDefaults::modSustain, "Sustain level (0..1)");
-        setUp (release, 0.0, maxTime, 0.01, SourceDefaults::modRelease, "Release time (seconds)");
+        setUp (release, 0.0, maxTime, 0.01, SourceDefaults::modRelease, "Release time");
+        for (auto* s : { &attack, &decay, &sustain, &release })
+            s->setKnob();
         for (auto* s : { &attack, &decay, &release })
-            s->slider.setSkewFactorFromMidPoint (1.0);
+            SourceControls::setEnvelopeTimeRange (s->slider, maxTime);
     }
 
     target.onChange = [this, &owner] { owner.sendModulator (*this); };
@@ -1047,7 +1097,8 @@ void ModulatorsComponent::ModulatorRow::resized()
     scope.setBounds (scopeBounds);
     envelopeGraph.setBounds (scopeBounds);
     b.removeFromRight (8);
-    const int lineHeight = type == SourceHelpers::ModulatorType::steps ? 28 : b.getHeight() / (isSourceType() ? 2 : 3);
+    const bool adsrType = type == SourceHelpers::ModulatorType::adsr;
+    const int lineHeight = (type == SourceHelpers::ModulatorType::steps || adsrType) ? 28 : b.getHeight() / (isSourceType() ? 2 : 3);
     auto line1 = b.removeFromTop (lineHeight);
     auto line2 = b.removeFromTop (lineHeight);
     auto line3 = type == SourceHelpers::ModulatorType::steps ? b.removeFromTop (lineHeight) : b;
@@ -1090,10 +1141,10 @@ void ModulatorsComponent::ModulatorRow::resized()
     }
     else if (type == SourceHelpers::ModulatorType::adsr)
     {
-        const int width = line3.getWidth() / 4;
-        for (auto* s : { &attack, &decay, &sustain })
-            s->setBounds (centred (line3.removeFromLeft (width), 22));
-        release.setBounds (centred (line3, 22));
+        // A row of knobs
+        const int width = juce::jmin (76, line3.getWidth() / 4);
+        for (auto* s : { &attack, &decay, &sustain, &release })
+            s->setBounds (line3.removeFromLeft (width));
     }
 }
 
@@ -1847,6 +1898,7 @@ void SoundEditorComponent::layoutParameters()
     const int numColumns = juce::jmax (1, width / minColumnWidth);
     const int columnWidth = width / numColumns;
     const int rowHeight = 24;
+    const int knobRowHeight = 76;
     const int headerHeight = 22;
 
     std::vector<int> columnHeights ((size_t) numColumns, 0);
@@ -1858,14 +1910,30 @@ void SoundEditorComponent::layoutParameters()
         int y = columnHeights[column];
         group.header->setBounds (x, y, columnWidth - 10, headerHeight);
         y += headerHeight;
-        for (auto* control : group.controls)
+        for (size_t c = 0; c < group.controls.size(); ++c)
         {
+            auto* control = group.controls[c];
             if (! control->isVisible())
                 continue;
             if (auto it = group.graphsBefore.find (control->getInfo().name); it != group.graphsBefore.end())
             {
                 it->second.first->setBounds (x, y + 2, columnWidth - 12, it->second.second);
                 y += it->second.second + 6;
+            }
+            if (control->isKnob())
+            {
+                // Consecutive knobs go in a row (cells of a quarter of the column, so that all knobs have the same size)
+                const int cellWidth = juce::jmax (1, (columnWidth - 12) / 4);
+                int numInRow = 0;
+                while (c < group.controls.size() && group.controls[c]->isKnob() && (numInRow == 0 || numInRow < 4))
+                {
+                    group.controls[c]->setBounds (x + numInRow * cellWidth, y, cellWidth, knobRowHeight);
+                    ++numInRow;
+                    ++c;
+                }
+                --c;  // The for loop moves to the control after the row
+                y += knobRowHeight + 4;
+                continue;
             }
             control->setBounds (x, y, columnWidth - 12, rowHeight);
             y += rowHeight;

@@ -181,6 +181,7 @@ private:
     int64_t samplesSinceNoteOn = 0;
     int64_t envelopeReleaseSample = -1, modulatorReleaseSample = -1;
     float lastAmplitudeEnvelope = 0.0f, lastFilterEnvelope = 0.0f;
+    int pendingFilterEnvelopeSamples = 0;  // Samples to advance the filter envelope by at the next parameters update
     std::atomic<float> publishedNoteSeconds { 0.0f }, publishedEnvelopeReleaseSeconds { -1.0f }, publishedModulatorReleaseSeconds { -1.0f };
     std::atomic<float> publishedAmplitudeEnvelope { 0.0f }, publishedFilterEnvelope { 0.0f };
     std::array<std::atomic<float>, SourceSound::maxModulators> publishedModulatorEnvelopes {};

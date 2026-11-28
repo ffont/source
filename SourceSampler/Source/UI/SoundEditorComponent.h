@@ -101,6 +101,10 @@ public:
     void setValue (float value);  // Does not trigger onChange
     const SoundParameterInfo& getInfo() const { return info; }
     bool isBeingEdited() const;
+    /** Knobs are laid out in rows (consecutive knobs of a group share a row). */
+    bool isKnob() const { return knob; }
+    static bool isKnobParameter (const juce::String& name);
+    static bool isEnvelopeTimeParameter (const juce::String& name);
 
     void resized() override;
 
@@ -111,6 +115,7 @@ private:
     std::unique_ptr<juce::Slider> slider;
     std::unique_ptr<juce::ComboBox> comboBox;
     std::unique_ptr<juce::ToggleButton> toggle;
+    bool knob = false;
 };
 
 
@@ -196,9 +201,12 @@ private:
     struct LabelledSlider : public juce::Component
     {
         explicit LabelledSlider (const juce::String& name);
+        /** Shows the slider as a knob (name above, value below). */
+        void setKnob();
         void resized() override;
         juce::Label label;
         juce::Slider slider;
+        bool knob = false;
     };
 
     struct LabelledCombo : public juce::Component
@@ -229,7 +237,12 @@ private:
         ModulatorRow (ModulatorsComponent& owner, SourceHelpers::ModulatorType type);
         void updateSyncVisibility();
         bool isSourceType() const { return type == SourceHelpers::ModulatorType::aftertouch || type == SourceHelpers::ModulatorType::velocity; }
-        int getPreferredHeight() const override { return type == SourceHelpers::ModulatorType::steps ? 150 : (isSourceType() ? 62 : 92); }
+        int getPreferredHeight() const override
+        {
+            if (type == SourceHelpers::ModulatorType::steps) return 150;
+            if (type == SourceHelpers::ModulatorType::adsr)  return 136;  // Two lines and a row of knobs
+            return isSourceType() ? 62 : 92;
+        }
         void resized() override;
         bool isBeingEdited() const override;
         SourceHelpers::ModulatorType type;

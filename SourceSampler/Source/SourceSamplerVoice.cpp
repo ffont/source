@@ -107,8 +107,8 @@ void SourceSamplerVoice::startNote (int midiNoteNumber, float velocity, juce::Sy
         
         // Load and configure parameters from SourceSamplerSound
         adsr.setSampleRate (pluginSampleRate);
-        // TODO: what should really be the sample rate below?
-        adsrFilter.setSampleRate (sound->soundSampleRate/sound->pluginBlockSize); // Lower sample rate because we only update filter cutoff once per processing block...
+        adsrFilter.setSampleRate (pluginSampleRate);
+        pendingFilterEnvelopeSamples = 0;
        
         // Update the rest of parameters (that will be udpated at each block)
         updateParametersFromSourceSamplerSound(sound);
@@ -273,16 +273,24 @@ void SourceSamplerVoice::updateParametersFromSourceSamplerSound(SourceSamplerSou
     }
     
     // ADSRs
+    // Only set the envelopes' parameters when they change: juce::ADSR recomputes its release rate from the sustain
+    // level when they are set, which during the release would change its duration (and end it at once with sustain 0)
     juce::ADSR::Parameters ampADSRParams = {getParam(sound, SourceIDs::attack), getParam(sound, SourceIDs::decay), getParam(sound, SourceIDs::sustain), getParam(sound, SourceIDs::release)};
-    adsr.setParameters (ampADSRParams);
+    if (! SourceHelpers::sameAdsrParameters (ampADSRParams, adsr.getParameters()))
+        adsr.setParameters (ampADSRParams);
     juce::ADSR::Parameters filterADSRParams = {getParam(sound, SourceIDs::filterAttack), getParam(sound, SourceIDs::filterDecay), getParam(sound, SourceIDs::filterSustain), getParam(sound, SourceIDs::filterRelease)};
-    adsrFilter.setParameters (filterADSRParams);
+    if (! SourceHelpers::sameAdsrParameters (filterADSRParams, adsrFilter.getParameters()))
+        adsrFilter.setParameters (filterADSRParams);
     
     // Filter
     
     filterCutoff = getParam(sound, SourceIDs::filterCutoff); // * std::pow(2, getCurrentlyPlayingNote() - sound->midiRootNote) * sound->filterKeyboardTracking;  // Add kb tracking
     filterRessonance = getParam(sound, SourceIDs::filterRessonance);
-    lastFilterEnvelope = adsrFilter.getNextSample();
+    // The filter envelope runs at the audio sample rate, advanced by the samples rendered since the last update (the
+    // cutoff is updated once per rendered chunk)
+    for (int i = 0; i < juce::jmax (1, pendingFilterEnvelopeSamples); ++i)
+        lastFilterEnvelope = adsrFilter.getNextSample();
+    pendingFilterEnvelopeSamples = 0;
     float filterADSRMod = lastFilterEnvelope * filterCutoff * getParam(sound, SourceIDs::filterADSR2CutoffAmt);
     float computedCutoff = (1.0 - getParam(sound, SourceIDs::filterKeyboardTracking)) * filterCutoff + getParam(sound, SourceIDs::filterKeyboardTracking) * filterCutoff * std::pow(2.0f, (float)(getCurrentlyPlayingNote() - sound->getMidiRootNote()) / 12.0f) + // Base cutoff and kb tracking
                            filterADSRMod; // ADSR mod (velocity and aftertouch are modulators that act on the cutoff parameter)
@@ -583,6 +591,7 @@ void SourceSamplerVoice::renderChunk (juce::AudioBuffer<float>& outputBuffer, in
         float previousPan = pan;
         bool noteStoppedHard = false;
         updateModulators(sound, numSamples);
+        pendingFilterEnvelopeSamples = numSamples;
         updateParametersFromSourceSamplerSound(sound);
         
         // Sampler reading and rendering

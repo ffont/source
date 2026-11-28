@@ -293,6 +293,13 @@ public:
         expectWithinAbsoluteError (adsrLevelAt (2.0f, 0.1f, 0.2f, 0.5f, 0.3f, 1.0f), 0.0f, 1.0e-5f);
         expectWithinAbsoluteError (adsrLevelAt (0.0f, 0.0f, 0.0f, 0.7f, 0.0f, 1.0f), 0.7f, 1.0e-5f);    // No attack or decay
 
+        beginTest ("Envelope time controls are exponential");
+        expectWithinAbsoluteError (envelopeTimeFromProportion (0.0, 20.0), 0.0, 1.0e-9);
+        expectWithinAbsoluteError (envelopeTimeFromProportion (1.0, 20.0), 20.0, 1.0e-9);
+        expectLessThan (envelopeTimeFromProportion (0.5, 20.0), 1.0);
+        for (double seconds : { 0.0, 0.01, 0.5, 3.0, 20.0 })
+            expectWithinAbsoluteError (envelopeTimeFromProportion (envelopeTimeToProportion (seconds, 20.0), 20.0), seconds, 1.0e-9);
+
         beginTest ("Position of playing notes in the envelope graphs");
         // Attack 0.1, decay 0.2, release 0.3, sustain drawn for 0.2
         expectWithinAbsoluteError (envelopeGraphTime (0.05f, -1.0f, 0.1f, 0.2f, 0.3f, 0.2f), 0.05f, 1.0e-6f);  // Attack
