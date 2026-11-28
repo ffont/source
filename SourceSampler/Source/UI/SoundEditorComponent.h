@@ -193,7 +193,8 @@ public:
     void updateFromState (const juce::String& soundUUID, const juce::ValueTree& soundState, bool mpeEnabled);
     /** Reads the new modulator values of the voices playing the sound (call it periodically). */
     void updateScopes (SourceSampler& sampler);
-    int getIdealHeight() const;
+    /** Height needed at the given width (narrow rows show their oscilloscope below the controls). */
+    int getIdealHeight (int width);
     void resized() override;
     void paint (juce::Graphics& g) override;
 
@@ -226,7 +227,29 @@ private:
         juce::ComboBox target;
         LabelledSlider minRange { "Min" }, maxRange { "Max" };
         IconButton removeButton { "Remove", IconButton::Icon::remove };
-        virtual int getPreferredHeight() const = 0;
+        /** Height of the controls part (the oscilloscope/graph is on the right, or below it in narrow rows). */
+        virtual int getControlsHeight() const = 0;
+        /** Extra height of the controls in narrow rows (where some controls go to an extra line). */
+        virtual int getExtraStackedControlsHeight() const { return 0; }
+        int getPreferredHeight (int width) const
+        {
+            return getControlsHeight() + (isStackedAt (width) ? getExtraStackedControlsHeight() + stackedScopeHeight + 6 : 0);
+        }
+        static bool isStackedAt (int width) { return width < stackBelowWidth; }
+        /** The area of the oscilloscope/graph, removed from the bounds of the controls. */
+        juce::Rectangle<int> removeScopeArea (juce::Rectangle<int>& bounds) const
+        {
+            if (isStackedAt (getWidth()))
+            {
+                auto area = bounds.removeFromBottom (stackedScopeHeight);
+                bounds.removeFromBottom (6);
+                return area;
+            }
+            auto area = bounds.removeFromRight (juce::jlimit (140, 260, bounds.getWidth() / 3));
+            bounds.removeFromRight (8);
+            return area;
+        }
+        static constexpr int stackBelowWidth = 560, stackedScopeHeight = 72;
         virtual bool isBeingEdited() const = 0;
         void paint (juce::Graphics& g) override;
         static constexpr int typeLabelWidth = 72;
@@ -237,7 +260,7 @@ private:
         ModulatorRow (ModulatorsComponent& owner, SourceHelpers::ModulatorType type);
         void updateSyncVisibility();
         bool isSourceType() const { return type == SourceHelpers::ModulatorType::aftertouch || type == SourceHelpers::ModulatorType::velocity; }
-        int getPreferredHeight() const override
+        int getControlsHeight() const override
         {
             if (type == SourceHelpers::ModulatorType::steps) return 150;
             if (type == SourceHelpers::ModulatorType::adsr)  return 136;  // Two lines and a row of knobs
@@ -263,7 +286,8 @@ private:
     struct MappingRow : public Row
     {
         MappingRow (ModulatorsComponent& owner, bool isMpe);
-        int getPreferredHeight() const override { return 62; }
+        int getControlsHeight() const override { return 62; }
+        int getExtraStackedControlsHeight() const override { return isMpe ? 30 : 0; }  // The curve goes to a third line
         bool isBeingEdited() const override;
         void resized() override;
         const bool isMpe;
@@ -322,6 +346,7 @@ private:
     juce::ValueTree getSoundState() const;
     void parameterChanged (const SoundParameterInfo& info, float value);
     void layoutParameters();
+    static constexpr int minColumnWidth = 330;  // Below twice this width, the modulators go below the parameters
 
     SourceSampler& sampler;
     SourceActionSender actions;
