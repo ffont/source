@@ -1821,6 +1821,11 @@ void SoundEditorComponent::updateFromState()
                 soundIndex += 1;
         }
         waveform.setWaveformColour (SourceColours::voiceColour (soundIndex));
+        if (soundColour != SourceColours::voiceColour (soundIndex))
+        {
+            soundColour = SourceColours::voiceColour (soundIndex);
+            repaint();
+        }
     }
 
     // Title and details
@@ -1976,6 +1981,13 @@ void SoundEditorComponent::paint (juce::Graphics& g)
 {
     g.setColour (SourceColours::card);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 5.0f);
+    if (soundUUID.isNotEmpty())
+    {
+        // The colour of the sound, as in the list of sounds: a bar to the left of the title and details
+        g.setColour (soundColour.withAlpha (0.8f));
+        g.fillRoundedRectangle (juce::Rectangle<float> (4.0f, (float) titleLabel.getY() + 2.0f, 4.0f,
+                                                        (float) (detailsLabel.getBottom() - titleLabel.getY()) - 4.0f), 2.0f);
+    }
 }
 
 void SoundEditorComponent::resized()

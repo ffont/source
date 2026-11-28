@@ -381,6 +381,7 @@ private:
     void updateGraphs (const juce::ValueTree& soundState);
     void setAccentColour (juce::Colour colour);
     juce::Colour accentColour = SourceColours::accent;
+    juce::Colour soundColour = SourceColours::accent;  // Colour of the sound shown (its position in the preset)
     void updateLiveGraphs();
     /** Zero padding of the spectra in the filter graph (a power of two; 1 = none): the window of
         SpectrumAnalyser::windowSize samples is padded to that many times its size before the FFT, so the curve has

@@ -175,6 +175,9 @@ private:
     // Keyboard
     juce::MidiKeyboardComponent keyboard;
     KeyboardLayoutRow keyboardLayoutRow { keyboard };  // Sounds mapped to each key (with "Show layout")
+    std::vector<juce::BigInteger> lastNotesOfSounds;
+    void scrollKeyboardToMappedNotes();
+    bool allKeysVisible = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceNativeEditor)
 };
