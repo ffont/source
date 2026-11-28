@@ -108,6 +108,7 @@ public:
     static bool isKnobParameter (const juce::String& name);
     void setAccentColour (juce::Colour colour);
     static bool isEnvelopeTimeParameter (const juce::String& name);
+    static bool isPositionParameter (const juce::String& name);  // Start, end, loop start and loop end
 
     void resized() override;
 

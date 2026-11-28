@@ -38,6 +38,17 @@ public:
             }
             fieldCombo.addItem (definitions[i].name, (int) i + 1);
         }
+        // The description of each field next to its name in the list (drawn like a menu shortcut, dimmed and on the right)
+        if (auto* menu = fieldCombo.getRootMenu())
+            for (juce::PopupMenu::MenuItemIterator it (*menu); it.next();)
+            {
+                auto& item = it.getItem();
+                if (item.itemID > 0 && item.itemID <= (int) definitions.size())
+                {
+                    const juce::String description (definitions[(size_t) item.itemID - 1].description);
+                    item.shortcutKeyDescription = description.length() > 64 ? description.substring (0, 62).trimEnd() + "..." : description;
+                }
+            }
         fieldCombo.onChange = [this] { fieldChanged(); };
         addAndMakeVisible (fieldCombo);
 

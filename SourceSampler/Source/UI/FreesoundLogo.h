@@ -3,10 +3,8 @@
 
     FreesoundLogo.h
 
-    Small Freesound logo shown in the cards that search Freesound. It draws
-    Resources/freesound_logo.png when the build includes it (CMake adds it to
-    the binary data if the file exists, see SOURCE_HAS_FREESOUND_LOGO), and the
-    word "freesound" otherwise. Clicking it opens freesound.org.
+    Small Freesound logo (Resources/freesound_logo.svg, in white) shown in the
+    cards that search Freesound. Clicking it opens freesound.org.
 
   ==============================================================================
 */
@@ -15,8 +13,9 @@
 
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
-#if SOURCE_HAS_FREESOUND_LOGO
+#if __has_include("SourceUIBinaryData.h")  // Not in the tests, which don't include the UI images
  #include "SourceUIBinaryData.h"
+ #define SOURCE_HAS_FREESOUND_LOGO 1
 #endif
 
 
@@ -27,7 +26,7 @@ public:
     FreesoundLogo()
     {
        #if SOURCE_HAS_FREESOUND_LOGO
-        logo = juce::ImageCache::getFromMemory (SourceUIBinaryData::freesound_logo_png, SourceUIBinaryData::freesound_logo_pngSize);
+        logo = juce::Drawable::createFromImageData (SourceUIBinaryData::freesound_logo_svg, SourceUIBinaryData::freesound_logo_svgSize);
        #endif
         setTooltip ("Sounds from Freesound (freesound.org)");
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -36,16 +35,16 @@ public:
     /** Width for a given height (keeps the aspect ratio of the logo). */
     int getWidthForHeight (int height) const
     {
-        if (logo.isValid())
-            return juce::roundToInt ((float) height * (float) logo.getWidth() / (float) logo.getHeight());
+        if (logo != nullptr && logo->getDrawableBounds().getHeight() > 0.0f)
+            return juce::roundToInt ((float) height * logo->getDrawableBounds().getWidth() / logo->getDrawableBounds().getHeight());
         return height * 4;
     }
 
     void paint (juce::Graphics& g) override
     {
-        if (logo.isValid())
+        if (logo != nullptr)
         {
-            g.drawImage (logo, getLocalBounds().toFloat(), juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
+            logo->drawWithin (g, getLocalBounds().toFloat(), juce::RectanglePlacement::centred, 0.9f);
             return;
         }
         g.setColour (SourceColours::dimText);
@@ -60,5 +59,5 @@ public:
     }
 
 private:
-    juce::Image logo;
+    std::unique_ptr<juce::Drawable> logo;
 };

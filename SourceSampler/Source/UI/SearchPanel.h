@@ -41,7 +41,7 @@ public:
     int getSelectedIndex() const { return selectedIndex; }
     void selectResult (int index, bool play);
     void addResultToPreset (int index);
-    /** Multiple selection (Cmd/Shift+click or long press in the map): result indices. */
+    /** Multiple selection (Shift+click or long press in the map): result indices. */
     void toggleInSelection (int index);
     void setSelection (std::set<int> indices);
     const std::set<int>& getSelection() const { return selection; }

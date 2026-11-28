@@ -174,10 +174,19 @@ public:
             return;
         }
 
-        // Activity indicator
-        auto indicator = content.removeFromLeft (10).withSizeKeepingCentre (8, 8).toFloat();
-        g.setColour (numActiveVoices > 0 ? SourceColours::accent : SourceColours::control);
-        g.fillEllipse (indicator);
+        // The colour of the sound (the same as in the keyboard layout row) and activity indicator: the dot is dim
+        // while the sound is silent and bright (with a ring) while it plays
+        const auto soundColour = SourceColours::voiceColour (row - 1);
+        g.setColour (soundColour.withAlpha (0.8f));
+        g.fillRoundedRectangle (bounds.withWidth (3.0f).withTrimmedTop (3.0f).withTrimmedBottom (3.0f), 1.5f);
+        auto indicator = content.removeFromLeft (12).withSizeKeepingCentre (10, 10).toFloat();
+        g.setColour (numActiveVoices > 0 ? soundColour : soundColour.withAlpha (0.4f));
+        g.fillEllipse (indicator.reduced (1.0f));
+        if (numActiveVoices > 0)
+        {
+            g.setColour (SourceColours::text);
+            g.drawEllipse (indicator, 1.2f);
+        }
         content.removeFromLeft (6);
 
         auto topLine = content.removeFromTop (content.getHeight() / 2);
@@ -280,16 +289,11 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
 
     clearAllButton.onClick = [this] { actions.send (ACTION_CLEAR_ALL_SOUNDS); };
     addAndMakeVisible (clearAllButton);
-    showLayoutButton.setClickingTogglesState (true);
-    showLayoutButton.setTooltip ("Show the sound mapped to each key above the keyboard");
-    showLayoutButton.onClick = [this] { if (onShowLayoutChanged) onShowLayoutChanged (showLayoutButton.getToggleState()); };
-    addAndMakeVisible (showLayoutButton);
-    recomputeLayoutButton.setTooltip ("Map the notes to the sounds again, with the note layout of the quick search (contiguous, interleaved or all)");
-    recomputeLayoutButton.onClick = [this] { actions.send (ACTION_REAPPLY_LAYOUT, { juce::String (noteLayoutType) }); };
-    addChildComponent (recomputeLayoutButton);
-    layoutWarningLabel.setColour (juce::Label::textColourId, SourceColours::warning);
-    layoutWarningLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
-    addChildComponent (layoutWarningLabel);
+    recomputeLayoutButton.setTooltip ("Map the notes to the sounds again (contiguous ranges, or interleaved)");
+    recomputeLayoutButton.onClick = [this] { showRecomputeLayoutMenu(); };
+    addAndMakeVisible (recomputeLayoutButton);
+    layoutWarningIcon.setTooltip ("Some sounds are not assigned to notes or there are notes not assigned to sounds");
+    addChildComponent (layoutWarningIcon);
 
    #if JUCE_IOS
     emptyLabel.setText ("No sounds loaded. Search for sounds on Freesound above.", juce::dontSendNotification);
@@ -321,17 +325,12 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
     items = std::move (newItems);
     emptyLabel.setVisible (items.empty());
 
-    // Note mapping problems (e.g. after removing sounds) and the button to recompute the layout
-    noteLayoutType = presetState.getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType);
+    // Note mapping problems (e.g. after removing sounds): a warning next to "Recompute layout"
     const auto check = SourceHelpers::checkNoteMapping (SourceHelpers::getMappedNotesOfSounds (presetState));
     const bool showWarning = check.hasProblems() && ! items.empty();
-    layoutWarningLabel.setText (showWarning ? "Note mapping: " + check.getDescription() : juce::String(), juce::dontSendNotification);
-    if (showWarning != layoutWarningLabel.isVisible() || showWarning != recomputeLayoutButton.isVisible())
-    {
-        layoutWarningLabel.setVisible (showWarning);
-        recomputeLayoutButton.setVisible (showWarning);
-        resized();
-    }
+    layoutWarningIcon.setTooltip ("Some sounds are not assigned to notes or there are notes not assigned to sounds (" + check.getDescription() + ")");
+    if (showWarning != layoutWarningIcon.isVisible())
+        layoutWarningIcon.setVisible (showWarning);
     listBox.updateContent();
 
     if (structureChanged)
@@ -391,6 +390,20 @@ void SoundListComponent::selectedRowsChanged (int)
 
 void SoundListComponent::paint (juce::Graphics&) {}
 
+void SoundListComponent::showRecomputeLayoutMenu()
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Map the notes to the sounds");
+    menu.addItem (NOTE_MAPPING_TYPE_CONTIGUOUS + 1, "Contiguous (a range of notes per sound)");
+    menu.addItem (NOTE_MAPPING_TYPE_INTERLEAVED + 1, "Interleaved (consecutive notes, different sounds)");
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&recomputeLayoutButton),
+                        [safe = juce::Component::SafePointer<SoundListComponent> (this)] (int result)
+                        {
+                            if (safe != nullptr && result > 0)
+                                safe->actions.send (ACTION_REAPPLY_LAYOUT, { juce::String (result - 1) });
+                        });
+}
+
 void SoundListComponent::resized()
 {
     // Buttons at the bottom (and the note mapping warning above them)
@@ -398,11 +411,9 @@ void SoundListComponent::resized()
     auto buttons = b.removeFromBottom (24);
     clearAllButton.setBounds (buttons.removeFromLeft (124));
     buttons.removeFromLeft (6);
-    showLayoutButton.setBounds (buttons.removeFromLeft (100));
-    buttons.removeFromLeft (6);
-    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (130, buttons.getWidth())));
-    if (layoutWarningLabel.isVisible())
-        layoutWarningLabel.setBounds (b.removeFromBottom (20));
+    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (150, buttons.getWidth())));
+    buttons.removeFromLeft (4);
+    layoutWarningIcon.setBounds (buttons.removeFromLeft (24));
     b.removeFromBottom (6);
     listBox.setBounds (b);
     emptyLabel.setBounds (b.withTrimmedTop (listBox.getRowHeight()).reduced (10));
