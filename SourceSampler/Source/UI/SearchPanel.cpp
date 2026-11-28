@@ -227,6 +227,8 @@ void SearchPanel::showMap (bool shouldShowMap)
     mapVisible = shouldShowMap;
     map.setVisible (mapVisible);
     table.setVisible (! mapVisible);
+    for (auto* c : std::initializer_list<juce::Component*> { &randomSelectButton, &randomCountSlider })
+        c->setVisible (mapVisible && results != nullptr && ! results->empty());
     mapViewButton.setToggleState (mapVisible, juce::dontSendNotification);
     listViewButton.setToggleState (! mapVisible, juce::dontSendNotification);
     if (! mapVisible && selectedIndex >= 0)
@@ -254,7 +256,7 @@ void SearchPanel::changeListenerCallback (juce::ChangeBroadcaster*)
         selection.clear();
         map.setMultiSelection ({});
         for (auto* c : std::initializer_list<juce::Component*> { &randomSelectButton, &randomCountSlider })
-            c->setVisible (results != nullptr && ! results->empty());
+            c->setVisible (mapVisible && results != nullptr && ! results->empty());  // Over the map only
         map.setResults (results);
         map.setAnimation (search.getMapAnimation());
         updateRowOrder();
