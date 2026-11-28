@@ -144,15 +144,15 @@ Note that to get **MIDI input** working you'll need to use a USB MIDI controller
 
 ### Running SOURCE as an audio plugin or standalone app in desktop/laptop computers
 
-SOURCE can also run as a standalone app or as an audio plugin in desktop/laptop computers: **AU** and **VST3** on macOS, **VST3** and **LV2** on Linux, and **VST3** on Windows. It has its own interface, organised in three tabs:
+SOURCE can also run as a standalone app or as an audio plugin in desktop/laptop computers: **AU** and **VST3** on macOS, **VST3** and **LV2** on Linux, and **VST3** on Windows. The top bar has the presets (128 slots), the voices being played, the tempo and the output level, and the interface is organised in four tabs:
 
-**General**: presets (128 slots), getting new sounds from Freesound (by query or randomly, with license, duration and acoustic property filters), the list of sounds of the preset (replace any of them with a similar sound with one click) and the sound editor with all the sound parameters.
+**General**: getting new sounds from Freesound (by query or randomly, with license, duration and acoustic property filters), the list of sounds of the preset (each with its colour, also shown above the keyboard with the notes mapped to it) and the sound editor: the waveform (with draggable start/end, loop and slice markers), the sound parameters (with graphs of the filter and the envelopes) and the modulators (LFOs, envelopes, steps, aftertouch, velocity, MPE and MIDI CC).
 
 <p align="center">
 <img src="docs/screenshot-general.png" width="800" />
 </p>
 
-**Search**: search Freesound with filters for license, duration and acoustic properties (brightness, hardness, depth, roughness, boominess, sharpness and warmth), and see the results in a table or in a map where similar sounds are placed close to each other (the map is computed from the [LAION-CLAP](https://github.com/LAION-AI/CLAP) embeddings of the sounds and the colours come from their timbre). Click a sound to listen to it, or hover the map with Cmd pressed to listen to many sounds quickly. Sounds can be added to the preset or replace the audio of a sound of the preset (keeping all its settings).
+**Search**: search Freesound with filters for license, duration, acoustic properties (brightness, hardness, depth, roughness, boominess, sharpness and warmth) and any other Freesound field (audio descriptors, category, BPM, ...), and see the results in a table or in a map where similar sounds are placed close to each other (the map is computed from the [LAION-CLAP](https://github.com/LAION-AI/CLAP) embeddings of the sounds and the colours come from their timbre). Click a sound to listen to it, or hover the map with Cmd pressed to listen to many sounds quickly. Sounds can be added to the preset or replace the audio of a sound of the preset (keeping all its settings), and several sounds can be selected (Shift+click, long press or randomly) to add them to the preset or replace all its sounds.
 
 <p align="center">
 <img src="docs/screenshot-search-map.png" width="800" />
@@ -163,6 +163,8 @@ SOURCE can also run as a standalone app or as an audio plugin in desktop/laptop 
 </p>
 
 **FX**: effects applied to the output of the sampler: drive, chorus, phaser, delay, reverb and compressor. Effects settings are saved with the presets.
+
+**Settings**: the MIDI input channel and MPE, the audio and MIDI devices (standalone app) and Ableton Link (iPad).
 
 <p align="center">
 <img src="docs/screenshot-fx.png" width="800" />
