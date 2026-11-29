@@ -1841,11 +1841,13 @@ void SoundEditorComponent::updateFromState()
     const float duration = firstSample.getProperty (SourceIDs::duration, -1.0f);
     if (duration > 0.0f)
         details.add (juce::String (duration, 2) + "s");
-    if (firstSample.getProperty (SourceIDs::license).toString().isNotEmpty())
-        details.add (getShortLicenseName (firstSample.getProperty (SourceIDs::license).toString()));
+    const auto license = firstSample.getProperty (SourceIDs::license).toString();
+    const int licenseIndex = license.isNotEmpty() ? details.size() : -1;
+    if (license.isNotEmpty())
+        details.add (getShortLicenseName (license));
     if ((bool) firstSample.getProperty (SourceIDs::usesPreview, false))
         details.add ("preview quality");
-    detailsLabel.setText (details.joinIntoString ("  |  "), juce::dontSendNotification);
+    detailsLabel.setDetails (details, "  |  ", licenseIndex, license);  // With the Creative Commons icons of the license
 
     // Parameter values
     for (auto* control : parameterControls)

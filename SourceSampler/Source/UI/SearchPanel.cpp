@@ -92,8 +92,8 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     setupLabel (licenseLabel, "License", searchCard);
     licenseCombo.addItem ("Any license", 1);
     licenseCombo.addItem ("CC0 only", 2);
-    licenseCombo.addItem ("Free Cultural Works", 3);
-    licenseCombo.setTooltip ("License of the sounds. Free Cultural Works: CC0 and Attribution (CC BY), which allow any use, including commercial");
+    licenseCombo.addItem ("CC0 + CC BY", 3);
+    licenseCombo.setTooltip ("License of the sounds. CC0 + CC BY: CC0 and Attribution (CC BY), the Free Cultural Works licenses, which allow any use, including commercial");
     licenseCombo.addItem ("No NonCommercial", 4);
     licenseCombo.setSelectedId ((int) lastOptions.license + 1, juce::dontSendNotification);
     searchCard.addAndMakeVisible (licenseCombo);
@@ -546,7 +546,7 @@ void SearchPanel::updateSelectedSoundInfo()
     const bool inPreset = soundIdsInPreset.count (result->id) > 0;
     juce::StringArray details { "by " + result->username, formatDuration (result->duration), SourceHelpers::getShortLicenseName (result->license),
                                 result->format, formatSize (result->filesize), "Freesound #" + juce::String (result->id) };
-    selectedDetailsLabel.setText (details.joinIntoString (" - ") + (inPreset ? "  (in preset)" : juce::String()), juce::dontSendNotification);
+    selectedDetailsLabel.setDetails (details, " - ", 2, result->license, inPreset ? "  (in preset)" : juce::String());
     addButton.setButtonText (inPreset ? "Add again" : "Add to preset");
 }
 
@@ -583,13 +583,19 @@ void SearchPanel::paintCell (juce::Graphics& g, int row, int columnId, int width
         g.fillEllipse (juce::Rectangle<int> (width, height).toFloat().withSizeKeepingCentre (11.0f, 11.0f));
         return;
     }
+    if (columnId == licenseColumn)
+    {
+        // The Creative Commons icons and the short name
+        CCLicenseIcons::drawLicense (g, result->license, bounds.toFloat().reduced (0.0f, (float) height * 0.2f),
+                                     juce::Font (juce::FontOptions (12.0f)), SourceColours::dimText);
+        return;
+    }
     juce::String text;
     switch (columnId)
     {
         case nameColumn:     text = result->name; break;
         case userColumn:     text = result->username; break;
         case durationColumn: text = formatDuration (result->duration); break;
-        case licenseColumn:  text = SourceHelpers::getShortLicenseName (result->license); break;
         case formatColumn:   text = result->format; break;
         case sizeColumn:     text = formatSize (result->filesize); break;
         default: break;

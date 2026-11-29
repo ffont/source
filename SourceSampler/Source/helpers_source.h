@@ -846,6 +846,25 @@ namespace SourceHelpers
     // Action message (internal API) builders. All UIs (web, Python, native) control the sampler by sending
     // these messages to SourceSampler::actionListenerCallback.
 
+    /** The Creative Commons icons of a license URL, in order: "cc" and then "zero" (CC0), "sampling" (Sampling+) or the
+        license elements ("by", "nc", "sa", "nd"). Empty if the URL is not a Creative Commons license. */
+    inline juce::StringArray getLicenseIconCodes (const juce::String& licenseURL)
+    {
+        if (licenseURL.contains ("publicdomain/zero"))
+            return { "cc", "zero" };
+        if (licenseURL.contains ("sampling+"))
+            return { "cc", "sampling" };
+        if (! licenseURL.contains ("creativecommons.org/licenses/"))
+            return {};
+        juce::StringArray codes { "cc" };
+        const auto elements = juce::StringArray::fromTokens (licenseURL.fromFirstOccurrenceOf ("/licenses/", false, false)
+                                                                 .upToFirstOccurrenceOf ("/", false, false), "-", {});
+        for (const auto& element : elements)
+            if (element == "by" || element == "nc" || element == "sa" || element == "nd")
+                codes.add (element);
+        return codes;
+    }
+
     /** Short name for a Creative Commons license URL, e.g. "http://creativecommons.org/licenses/by-nc/3.0/" -> "CC BY-NC 3.0". */
     inline juce::String getShortLicenseName (const juce::String& licenseURL)
     {
