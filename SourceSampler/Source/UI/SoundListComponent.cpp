@@ -302,7 +302,6 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
         });
     };
     addAndMakeVisible (copyAttributionButton);
-    layoutWarningIcon.setTooltip ("Some sounds are not assigned to notes or there are notes not assigned to sounds");
     addChildComponent (layoutWarningIcon);
 
    #if JUCE_IOS
@@ -339,10 +338,16 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
     items = std::move (newItems);
     emptyLabel.setVisible (items.empty());
 
-    // Note mapping problems (e.g. after removing sounds): a warning next to "Recompute layout"
-    const auto check = SourceHelpers::checkNoteMapping (SourceHelpers::getMappedNotesOfSounds (presetState));
-    const bool showWarning = check.hasProblems() && ! items.empty();
-    layoutWarningIcon.setTooltip ("Some sounds are not assigned to notes or there are notes not assigned to sounds (" + check.getDescription() + ")");
+    // Sounds not assigned to any note (e.g. after editing the notes): a warning next to "Recompute layout" (notes with
+    // no sound are fine, e.g. gaps between the sounds)
+    juce::StringArray soundsWithoutNotes;
+    for (size_t i = 0; i < items.size(); ++i)
+        if (! items[i].willBeDeleted && items[i].numMappedNotes == 0)
+            soundsWithoutNotes.add (juce::String ((int) i + 1));
+    const bool showWarning = ! soundsWithoutNotes.isEmpty();
+    layoutWarningIcon.setMessage (soundsWithoutNotes.size() == 1
+                                      ? "Sound " + soundsWithoutNotes[0] + " is not assigned to any note"
+                                      : "Sounds " + soundsWithoutNotes.joinIntoString (", ") + " are not assigned to any note");
     if (showWarning != layoutWarningIcon.isVisible())
         layoutWarningIcon.setVisible (showWarning);
     listBox.updateContent();
