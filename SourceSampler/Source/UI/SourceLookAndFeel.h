@@ -257,11 +257,26 @@ private:
 };
 
 
+/** A small piano keyboard icon (white keys with black keys on top), drawn in the current colour within the bounds. */
+inline void drawPianoIcon (juce::Graphics& g, juce::Rectangle<float> bounds)
+{
+    const int numWhite = 4;
+    const float keyWidth = bounds.getWidth() / (float) numWhite;
+    g.drawRect (bounds, 1.0f);
+    for (int i = 1; i < numWhite; ++i)
+        g.fillRect (bounds.getX() + keyWidth * (float) i - 0.5f, bounds.getY(), 1.0f, bounds.getHeight());
+    // Two black keys (as C# and D# between C, D and E)
+    for (int i : { 1, 2 })
+        g.fillRect (juce::Rectangle<float> (keyWidth * 0.55f, bounds.getHeight() * 0.58f)
+                        .withCentre ({ bounds.getX() + keyWidth * (float) i, bounds.getY() + bounds.getHeight() * 0.29f }));
+}
+
+
 /** Small button that draws an icon (play, stop, remove) instead of text. */
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { play, stop, remove, previous, next, retry, speaker, speakerMuted, similar };
+    enum class Icon { play, stop, remove, previous, next, retry, speaker, speakerMuted, similar, piano };
 
     IconButton (const juce::String& name, Icon iconToUse) : juce::Button (name), icon (iconToUse)
     {
@@ -288,6 +303,9 @@ public:
                 break;
             case Icon::stop:
                 g.fillRect (iconBounds);
+                break;
+            case Icon::piano:
+                drawPianoIcon (g, iconBounds.expanded (iconBounds.getWidth() * 0.25f, 0.0f));
                 break;
             case Icon::remove:
                 p.addLineSegment ({ iconBounds.getTopLeft(), iconBounds.getBottomRight() }, 1.5f);
@@ -476,5 +494,31 @@ public:
 
 private:
     Icon icon;
+};
+
+
+/** Text button with an icon before its text (e.g. a piano for the note layout). */
+class IconTextButton : public juce::TextButton
+{
+public:
+    IconTextButton (const juce::String& text, std::function<void (juce::Graphics&, juce::Rectangle<float>)> iconDrawer)
+        : juce::TextButton (text), drawIcon (std::move (iconDrawer)) {}
+
+    void paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown) override
+    {
+        getLookAndFeel().drawButtonBackground (g, *this, findColour (getToggleState() ? buttonOnColourId : buttonColourId), isMouseOver, isButtonDown);
+        const auto font = getLookAndFeel().getTextButtonFont (*this, getHeight());
+        const float textWidth = juce::GlyphArrangement::getStringWidth (font, getButtonText());
+        const float iconWidth = (float) getHeight() * 0.62f, gap = 6.0f;
+        const float x = ((float) getWidth() - iconWidth - gap - textWidth) * 0.5f;
+        g.setColour (findColour (juce::TextButton::textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
+        drawIcon (g, juce::Rectangle<float> (juce::jmax (4.0f, x), (float) getHeight() * 0.3f, iconWidth, (float) getHeight() * 0.4f));
+        g.setFont (font);
+        g.drawText (getButtonText(), juce::Rectangle<float> (juce::jmax (4.0f, x) + iconWidth + gap, 0.0f, textWidth + 2.0f, (float) getHeight()),
+                    juce::Justification::centredLeft, false);
+    }
+
+private:
+    std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawIcon;
 };
 

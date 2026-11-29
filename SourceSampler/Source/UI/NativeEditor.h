@@ -17,6 +17,7 @@
 #include "SourceLookAndFeel.h"
 #include "FreesoundLogo.h"
 #include "KeyboardLayoutRow.h"
+#include "KeyboardMappingEditor.h"
 #include "SoundListComponent.h"
 #include "SoundEditorComponent.h"
 #include "FxPanel.h"
@@ -194,8 +195,10 @@ private:
     // Keyboard
     juce::MidiKeyboardComponent keyboard;
     KeyboardLayoutRow keyboardLayoutRow { keyboard };  // Sounds mapped to each key (with "Show layout")
+    KeyboardMappingEditor mappingEditor { keyboard };  // Over the keyboard while the notes of a sound are edited
     std::vector<juce::BigInteger> lastNotesOfSounds;
     void scrollKeyboardToMappedNotes();
+    void updateMappingEditor();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceNativeEditor)
 };

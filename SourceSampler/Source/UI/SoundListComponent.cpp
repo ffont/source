@@ -98,14 +98,16 @@ class SoundListComponent::RowComponent : public juce::Component
 public:
     explicit RowComponent (SoundListComponent& o) : owner (o)
     {
-        for (auto* b : { &playButton, &stopButton, &muteButton, &removeButton })
+        for (auto* b : { &playStopButton, &mappingButton, &muteButton, &removeButton })
             addAndMakeVisible (b);
+        mappingButton.setTooltip ("Edit the notes of this sound: click or tap keys of the keyboard to add or remove them (click again to finish)");
+        mappingButton.onClick = [this] { owner.setEditingMapping (owner.editingMappingUUID == item.uuid ? juce::String() : item.uuid); };
         muteButton.onClick = [this] { owner.actions.send (ACTION_SET_SOUND_MUTED, { item.uuid, item.muted ? "0" : "1" }); };
         addChildComponent (retryButton);
         retryButton.setTooltip ("Retry downloading");
         retryButton.onClick = [this] { owner.actions.send (ACTION_RETRY_SOUND_DOWNLOADS, { item.uuid }); };
-        playButton.onClick = [this] { owner.actions.send (ACTION_PLAY_SOUND, { item.uuid }); };
-        stopButton.onClick = [this] { owner.actions.send (ACTION_STOP_SOUND, { item.uuid }); };
+        // Play, or stop while the sound plays
+        playStopButton.onClick = [this] { owner.actions.send (numActiveVoices > 0 ? ACTION_STOP_SOUND : ACTION_PLAY_SOUND, { item.uuid }); };
         removeButton.onClick = [this] { owner.actions.send (ACTION_REMOVE_SOUND, { item.uuid }); };
         setInterceptsMouseClicks (true, true);
     }
@@ -119,14 +121,14 @@ public:
             item = owner.items[(size_t) (row - 1)];
         else
             item = {};
-        for (auto* b : { &playButton, &stopButton, &muteButton, &removeButton })
+        for (auto* b : { &playStopButton, &mappingButton, &muteButton, &removeButton })
             b->setVisible (! isAllSoundsRow);
+        mappingButton.setToggleState (! isAllSoundsRow && owner.editingMappingUUID == item.uuid, juce::dontSendNotification);
         muteButton.setIcon (item.muted ? IconButton::Icon::speakerMuted : IconButton::Icon::speaker);
         muteButton.setTooltip (item.muted ? "Unmute this sound" : "Mute this sound");
         // Sounds can't be played until they are downloaded and loaded (or if some file could not be downloaded)
         const bool canPlay = item.loaded && item.numFailedDownloads == 0 && item.numMissingLocalFiles == 0;
-        playButton.setEnabled (canPlay);
-        stopButton.setEnabled (canPlay);
+        playStopButton.setEnabled (canPlay);
         const bool showRetry = ! isAllSoundsRow && item.numFailedDownloads > 0;
         if (retryButton.isVisible() != showRetry)
         {
@@ -135,6 +137,8 @@ public:
         }
         auto it = owner.activeVoices.find (item.uuid);
         numActiveVoices = it != owner.activeVoices.end() ? it->second : 0;
+        playStopButton.setIcon (numActiveVoices > 0 ? IconButton::Icon::stop : IconButton::Icon::play);
+        playStopButton.setTooltip (numActiveVoices > 0 ? "Stop" : "Play");
         repaint();
     }
 
@@ -243,9 +247,9 @@ public:
             retryButton.setBounds (buttons.removeFromLeft (24));
         buttons.removeFromLeft (2);
         buttons = buttons.removeFromRight (4 * 26 - 2);
-        playButton.setBounds (buttons.removeFromLeft (24));
+        playStopButton.setBounds (buttons.removeFromLeft (24));
         buttons.removeFromLeft (2);
-        stopButton.setBounds (buttons.removeFromLeft (24));
+        mappingButton.setBounds (buttons.removeFromLeft (24));
         buttons.removeFromLeft (2);
         muteButton.setBounds (buttons.removeFromLeft (24));
         buttons.removeFromLeft (2);
@@ -266,8 +270,8 @@ private:
     SoundListItem item;
     IconButton retryButton { "Retry", IconButton::Icon::retry };
     IconButton muteButton { "Mute", IconButton::Icon::speaker };
-    IconButton playButton { "Play", IconButton::Icon::play };
-    IconButton stopButton { "Stop", IconButton::Icon::stop };
+    IconButton playStopButton { "Play", IconButton::Icon::play };
+    IconButton mappingButton { "Edit notes", IconButton::Icon::piano };
     IconButton removeButton { "Remove", IconButton::Icon::remove };
 };
 
@@ -320,6 +324,9 @@ SoundListComponent::~SoundListComponent()
 void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
 {
     lastPresetState = presetState;
+    // Stop editing the notes of a sound that was removed
+    if (editingMappingUUID.isNotEmpty() && ! presetState.getChildWithProperty (SourceIDs::uuid, editingMappingUUID).isValid())
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SoundListComponent> (this)] { if (safe != nullptr) safe->setEditingMapping ({}); });
     const juce::String previouslySelected = getSelectedSoundUUID();
     std::vector<SoundListItem> newItems;
     for (const auto& child : presetState)
@@ -343,6 +350,17 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
     if (structureChanged)
         selectSound (previouslySelected);  // Keep selection (falls back to "All sounds" if the sound is gone)
     listBox.repaint();
+}
+
+void SoundListComponent::setEditingMapping (const juce::String& soundUUID)
+{
+    if (soundUUID == editingMappingUUID)
+        return;
+    editingMappingUUID = soundUUID;
+    listBox.updateContent();
+    listBox.repaint();
+    if (onEditingMappingChanged)
+        onEditingMappingChanged (editingMappingUUID);
 }
 
 void SoundListComponent::setActiveVoices (const std::map<juce::String, int>& activeVoicesPerSound)
@@ -417,13 +435,13 @@ void SoundListComponent::resized()
     // Buttons at the bottom (and the note mapping warning above them)
     auto b = getLocalBounds();
     auto buttons = b.removeFromBottom (24);
-    clearAllButton.setBounds (buttons.removeFromLeft (112));
+    clearAllButton.setBounds (buttons.removeFromLeft (108));
     buttons.removeFromLeft (6);
-    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (140, buttons.getWidth())));
+    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (152, buttons.getWidth())));
     buttons.removeFromLeft (4);
     layoutWarningIcon.setBounds (buttons.removeFromLeft (24));
     buttons.removeFromLeft (4);
-    copyAttributionButton.setBounds (buttons.removeFromLeft (juce::jmin (124, buttons.getWidth())));
+    copyAttributionButton.setBounds (buttons.removeFromLeft (juce::jmin (118, buttons.getWidth())));
     b.removeFromBottom (6);
     listBox.setBounds (b);
     emptyLabel.setBounds (b.withTrimmedTop (listBox.getRowHeight()).reduced (10));

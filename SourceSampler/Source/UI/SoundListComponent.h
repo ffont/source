@@ -62,6 +62,10 @@ public:
     const std::vector<SoundListItem>& getItems() const { return items; }
 
     std::function<void (const juce::String& selectedUUID)> onSelectionChanged;
+    /** The sound whose notes are being edited on the keyboard (empty if none): the piano button of its row. */
+    void setEditingMapping (const juce::String& soundUUID);
+    const juce::String& getEditingMapping() const { return editingMappingUUID; }
+    std::function<void (const juce::String& soundUUID)> onEditingMappingChanged;
 
 
     void resized() override;
@@ -80,7 +84,9 @@ private:
     std::map<juce::String, int> activeVoices;
     juce::ListBox listBox { "Sounds", this };
     juce::TextButton clearAllButton { "Clear all sounds" };
-    juce::TextButton recomputeLayoutButton { "Recompute layout..." }, copyAttributionButton { "Copy attribution" };
+    IconTextButton recomputeLayoutButton { "Recompute layout...", [] (juce::Graphics& g, juce::Rectangle<float> r) { drawPianoIcon (g, r); } };
+    juce::TextButton copyAttributionButton { "Copy attribution" };
+    juce::String editingMappingUUID;
     juce::ValueTree lastPresetState;  // For the attribution
     /** Warning symbol shown next to "Recompute layout" when the note mapping has problems. */
     class WarningIcon : public juce::Component, public juce::SettableTooltipClient
