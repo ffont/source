@@ -6,8 +6,8 @@
     Shown over the on-screen keyboard while the notes of a sound are edited
     (the piano button of the sound in the sound list): the keys mapped to the
     sound are drawn with its colour and clicking/tapping a key adds it to or
-    removes it from the sound (dragging applies the same change to the keys
-    passed over). Each change is sent with ACTION_SET_SOUND_ASSIGNED_NOTES.
+    removes it from the sound; dragging toggles every key it passes over, so
+    notes can be switched on and off quickly in one gesture. Each change is sent with ACTION_SET_SOUND_ASSIGNED_NOTES.
     The scroll buttons and the mouse wheel still scroll the keyboard.
 
   ==============================================================================
@@ -94,15 +94,22 @@ public:
         if (note < 0)
             return;
         dragging = true;
-        addingNotes = ! soundNotes[note];
         lastNote = -1;
-        applyTo (note);
+        lastDragPosition = e.position;
+        toggleIfNewKey (note);
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (dragging)
-            applyTo (keyAt (e.position));
+        if (! dragging)
+            return;
+        // Every key between the last position and this one (fast swipes give sparse positions)
+        const auto from = lastDragPosition;
+        const auto to = e.position;
+        const int steps = juce::jmax (1, juce::roundToInt (from.getDistanceFrom (to) / 2.0f));
+        for (int i = 1; i <= steps; ++i)
+            toggleIfNewKey (keyAt (from + (to - from) * ((float) i / (float) steps)));
+        lastDragPosition = to;
     }
 
     void mouseUp (const juce::MouseEvent&) override
@@ -140,14 +147,15 @@ private:
         return (canScrollDown && xInKeyboard < buttonWidth) || (canScrollUp && xInKeyboard > keyboard.getWidth() - buttonWidth);
     }
 
-    void applyTo (int note)
+    /** Toggles the key when the gesture enters it (staying on a key, or between keys, doesn't toggle it again). */
+    void toggleIfNewKey (int note)
     {
-        if (note < 0 || note > 127 || note == lastNote)
+        if (note == lastNote)
             return;
         lastNote = note;
-        if (soundNotes[note] == addingNotes)
+        if (note < 0 || note > 127)
             return;
-        soundNotes.setBit (note, addingNotes);
+        soundNotes.setBit (note, ! soundNotes[note]);
         repaint();
         if (onNotesChanged)
             onNotesChanged (soundUUID, soundNotes);
@@ -167,6 +175,7 @@ private:
     juce::String soundUUID;
     int soundIndex = -1;
     juce::BigInteger soundNotes;
-    bool dragging = false, addingNotes = true;
+    bool dragging = false;
+    juce::Point<float> lastDragPosition;
     int lastNote = -1, lastLowestKey = -1;
 };
