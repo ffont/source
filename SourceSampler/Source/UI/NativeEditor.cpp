@@ -383,6 +383,12 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff606060));
     content.addAndMakeVisible (keyboard);
     content.addAndMakeVisible (keyboardLayoutRow);  // Sounds mapped to each key, always visible
+    content.addChildComponent (mappingEditor);
+    mappingEditor.onNotesChanged = [this] (const juce::String& uuid, const juce::BigInteger& notes)
+    {
+        actions.send (ACTION_SET_SOUND_ASSIGNED_NOTES, { uuid, notes.isZero() ? juce::String ("0") : notes.toString (16), "-1" });
+    };
+    soundList.onEditingMappingChanged = [this] (const juce::String&) { updateMappingEditor(); };
 
     sourceSampler.state.addListener (this);
     updateFromState();
@@ -459,6 +465,10 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
                 safe->setResizeLimits (100, 100, 5000, 5000);
                 safe->setSize (size[0].getIntValue(), size[1].getIntValue());
             }
+            //  SOURCE_DEBUG_EDIT_NOTES=<sound number> shows the editor of that sound's notes (over the keyboard)
+            const int editNotes = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_EDIT_NOTES", "0").getIntValue();
+            if (editNotes > 0 && editNotes <= safe->soundList.getNumSounds())
+                safe->soundList.setEditingMapping (safe->soundList.getItems()[(size_t) editNotes - 1].uuid);
             safe->updateFromState();
             juce::Timer::callAfterDelay (500, [safe, snapshotPath]
             {
@@ -658,6 +668,7 @@ void SourceNativeEditor::updateFromState()
     searchPanel.updateFromState (preset);
 
     soundList.updateFromState (preset);
+    updateMappingEditor();
     {
         // A preset was loaded: show its first sound (instead of "All sounds")
         const auto presetUUID = preset.getProperty (SourceIDs::uuid).toString();
@@ -773,6 +784,24 @@ void SourceNativeEditor::filesDropped (const juce::StringArray& files, int, int)
         const int layout = getPresetState().getProperty (SourceIDs::noteLayoutType, SourceDefaults::noteLayoutType);
         sendAction (ACTION_REAPPLY_LAYOUT, { juce::String (layout) });
     }
+}
+
+void SourceNativeEditor::updateMappingEditor()
+{
+    // The notes of the sound being edited (and its index in the list, for its colour)
+    const auto uuid = soundList.getEditingMapping();
+    const auto& items = soundList.getItems();
+    for (size_t i = 0; i < items.size(); ++i)
+        if (uuid.isNotEmpty() && items[i].uuid == uuid)
+        {
+            const auto preset = sourceSampler.state.getChildWithName (SourceIDs::PRESET);
+            const auto sound = preset.getChildWithProperty (SourceIDs::uuid, uuid);
+            juce::BigInteger notes;
+            notes.parseString (sound.getProperty (SourceIDs::midiNotes, SourceDefaults::midiNotes).toString(), 16);
+            mappingEditor.setSound (uuid, (int) i, notes);
+            return;
+        }
+    mappingEditor.setSound ({}, -1, {});
 }
 
 void SourceNativeEditor::scrollKeyboardToMappedNotes()
@@ -905,6 +934,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const int keyboardHeight = 64;
    #endif
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
+    mappingEditor.setBounds (keyboard.getBounds());
     keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 2));  // Room for keys with several sounds (stacked bands)
     {
         // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
