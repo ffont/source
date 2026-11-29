@@ -282,7 +282,7 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
 
     clearAllButton.onClick = [this] { actions.send (ACTION_CLEAR_ALL_SOUNDS); };
     addAndMakeVisible (clearAllButton);
-    recomputeLayoutButton.setTooltip ("Map the notes to the sounds again (contiguous ranges, or interleaved)");
+    recomputeLayoutButton.setTooltip ("Map the notes to the sounds again (contiguous ranges, interleaved, or all sounds to all notes)");
     recomputeLayoutButton.onClick = [this] { showRecomputeLayoutMenu(); };
     addAndMakeVisible (recomputeLayoutButton);
     copyAttributionButton.setTooltip ("Copy the attribution of the sounds of the preset (name, author, link and license) to the clipboard");
@@ -403,6 +403,7 @@ void SoundListComponent::showRecomputeLayoutMenu()
     menu.setLookAndFeel (&getLookAndFeel());  // The same style as the other menus (the default look and feel otherwise)
     menu.addItem (NOTE_MAPPING_TYPE_CONTIGUOUS + 1, "Contiguous (a range of notes per sound)");
     menu.addItem (NOTE_MAPPING_TYPE_INTERLEAVED + 1, "Interleaved (consecutive notes, different sounds)");
+    menu.addItem (NOTE_MAPPING_TYPE_ALL_LAYERED + 1, "All sounds to all notes (every note plays all the sounds)");
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&recomputeLayoutButton),
                         [safe = juce::Component::SafePointer<SoundListComponent> (this)] (int result)
                         {

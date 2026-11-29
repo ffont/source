@@ -1042,7 +1042,7 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
         sampler.setSamplerVoices(numVoices);
     }
     else if (actionName == ACTION_SET_NOTE_LAYOUT_TYPE){
-        noteLayoutType = juce::jlimit(0, 2, parameters[0].getIntValue());
+        noteLayoutType = juce::jlimit(0, NOTE_MAPPING_TYPE_ALL_LAYERED, parameters[0].getIntValue());
     }
     else if (actionName == ACTION_REAPPLY_LAYOUT){
         int newNoteLayout = parameters[0].getIntValue();

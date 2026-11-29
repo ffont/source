@@ -201,7 +201,8 @@
 #define NOTE_MAPPING_TYPE_CONTIGUOUS 0  // Don't confuse note mapping type with note mapping mode. I know, naming should improve...
 #define NOTE_MAPPING_TYPE_INTERLEAVED 1
 #define NOTE_MAPPING_INTERLEAVED_ROOT_NOTE 36 // C2 (the note from which sounds start being mapped (also in backwards direction)
-#define NOTE_MAPPING_TYPE_ALL 2  // Map all notes to "all" sounds
+#define NOTE_MAPPING_TYPE_ALL 2  // Map all notes to "all" sounds (each sound on its own MIDI channel, 1-16)
+#define NOTE_MAPPING_TYPE_ALL_LAYERED 3  // Map all notes to all sounds, on the same channel (every note plays all the sounds)
 
 #define USE_ORIGINAL_FILES_NEVER "never"
 #define USE_ORIGINAL_FILES_ONLY_SHORT "onlyShort"

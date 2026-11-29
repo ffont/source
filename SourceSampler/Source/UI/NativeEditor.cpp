@@ -905,7 +905,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const int keyboardHeight = 64;
    #endif
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
-    keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
+    keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 2));  // Room for keys with several sounds (stacked bands)
     {
         // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
         // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes

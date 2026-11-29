@@ -3,11 +3,11 @@
 
     KeyboardLayoutRow.h
 
-    A row shown above the on-screen keyboard with the
-    number of the sound mapped to each key, aligned with the keys. Each sound
-    has a colour (SourceColours::voiceColour of its index); keys mapped to
-    several sounds show the colours of all of them and how many there are, and
-    keys with no sound are left empty.
+    A row shown above the on-screen keyboard with the colour of the sound
+    mapped to each key (SourceColours::voiceColour of its index), aligned with
+    the keys. Keys mapped to several sounds are divided in equal bands (stacked
+    vertically) with the colours of all of them; keys with no sound are left
+    empty.
 
   ==============================================================================
 */
@@ -50,7 +50,6 @@ public:
     {
         g.fillAll (SourceColours::background);
         const auto keyboardOffset = (float) (keyboard.getX() - getX());
-        g.setFont (juce::Font (juce::FontOptions (juce::jmin (12.0f, (float) getHeight() * 0.7f))));
         for (int note = keyboard.getRangeStart(); note <= keyboard.getRangeEnd(); ++note)
         {
             // Black keys: the upper half of the row, white keys: the lower half (so neighbours don't overlap)
@@ -66,16 +65,13 @@ public:
                     sounds.push_back ((int) i);
             if (sounds.empty())
                 continue;
-            // One stripe per sound (at most 4), then the number of the sound (or how many sounds)
-            const int numStripes = juce::jmin (4, (int) sounds.size());
-            for (int s = 0; s < numStripes; ++s)
+            // The colour of the sound, or equal bands (stacked vertically) with the colours of all the sounds mapped to the key
+            const float bandHeight = cell.getHeight() / (float) sounds.size();
+            for (size_t k = 0; k < sounds.size(); ++k)
             {
-                g.setColour (SourceColours::voiceColour (sounds[(size_t) s]).withAlpha (0.85f));
-                g.fillRect (cell.withWidth (cell.getWidth() / (float) numStripes).withX (cell.getX() + cell.getWidth() * (float) s / (float) numStripes));
+                g.setColour (SourceColours::voiceColour (sounds[k]));
+                g.fillRect (cell.withHeight (bandHeight).withY (cell.getY() + bandHeight * (float) k));
             }
-            g.setColour (SourceColours::background);
-            g.drawText (sounds.size() == 1 ? juce::String (sounds[0] + 1) : juce::String ((int) sounds.size()) + "x",
-                        cell, juce::Justification::centred, false);
         }
     }
 

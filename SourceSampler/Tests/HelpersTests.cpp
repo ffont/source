@@ -33,6 +33,16 @@ public:
             expect (! checkNoteMapping ({}).hasProblems());
         }
 
+        beginTest ("All sounds to all notes: every sound on every note, on the global channel");
+        {
+            for (int i = 0; i < 5; ++i)
+            {
+                const auto layout = SourceHelpers::computeNoteLayout (NOTE_MAPPING_TYPE_ALL_LAYERED, i, 5);
+                expectEquals (layout.midiNotes.countNumberOfSetBits(), 128);
+                expectEquals (layout.midiChannel, 0);
+            }
+        }
+
         beginTest ("Contiguous layout splits the keyboard in equal ranges");
         {
             const int numSounds = 4;

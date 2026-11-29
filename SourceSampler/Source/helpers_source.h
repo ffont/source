@@ -454,7 +454,7 @@ namespace SourceHelpers
 
     /** Computes the notes, root note and MIDI channel assigned to the sound at position soundIndex
         when numSounds sounds are laid out over the keyboard using the given layout type
-        (NOTE_MAPPING_TYPE_CONTIGUOUS, NOTE_MAPPING_TYPE_INTERLEAVED or NOTE_MAPPING_TYPE_ALL). */
+        (NOTE_MAPPING_TYPE_CONTIGUOUS, NOTE_MAPPING_TYPE_INTERLEAVED, NOTE_MAPPING_TYPE_ALL or NOTE_MAPPING_TYPE_ALL_LAYERED). */
     inline NoteLayout computeNoteLayout (int noteLayoutType, int soundIndex, int numSounds)
     {
         NoteLayout layout;
@@ -476,6 +476,11 @@ namespace SourceHelpers
                 layout.midiNotes.setBit (j);  // Map notes in upwards direction
             for (int j = layout.midiRootNote; j >= 0; j -= numSounds)
                 layout.midiNotes.setBit (j);  // Map notes in downwards direction
+        } else if (noteLayoutType == NOTE_MAPPING_TYPE_ALL_LAYERED){
+            // All notes to all sounds, all of them on the global MIDI channel (so every note plays all the sounds)
+            layout.midiNotes.setRange (0, 128, true);
+            layout.midiRootNote = 60;
+            layout.midiChannel = 0;
         } else if (noteLayoutType == NOTE_MAPPING_TYPE_ALL){
             // Map all notes to all sounds, each sound listening on a different MIDI channel
             layout.midiNotes.setRange (0, 128, true);
