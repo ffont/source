@@ -218,7 +218,7 @@ The builds are not signed, so Windows SmartScreen may show a warning the first t
 
 **iPad**
 
-SOURCE also runs on iPad, as a standalone app and as an AUv3 plugin for hosts like AUM or Cubasis, but it is not distributed in the App Store: it has to be built and installed from Xcode (see [building SOURCE for iPad](DEVELOPERS.md#build-for-ipad-iosipados)). On iPad, SOURCE can send its audio to Ableton Live or other apps through the network with Ableton Link Audio (in the "Settings" tab). Panels scroll with one or two fingers; sliders and knobs ignore two-finger touches, so scrolling with two fingers never changes a parameter by accident.
+SOURCE also runs on iPad, as a standalone app and as an AUv3 plugin for hosts like AUM or Cubasis, but it is not distributed in the App Store: it has to be built and installed from Xcode (see [building SOURCE for iPad](DEVELOPERS.md#build-for-ipad-iosipados)). On iPad, SOURCE can send its audio to Ableton Live or other apps through the network with Ableton Link Audio (in the "Settings" tab). Panels scroll by dragging up or down, also over sliders and knobs: they only change when dragged sideways (knobs too), relative to where the finger starts (tapping them changes nothing), and they ignore two-finger touches, so scrolling never changes a parameter by accident.
 
 **Building from source**
 

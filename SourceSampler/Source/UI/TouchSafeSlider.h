@@ -3,13 +3,22 @@
 
     TouchSafeSlider.h
 
-    Sliders and knobs that ignore multi-finger touches, so that scrolling a
-    panel with two fingers on a touch screen (iPad) doesn't change the
-    parameters under the fingers: when another finger touches the screen
-    during a gesture, the value goes back to what it was before the gesture
-    and the rest of the gesture only scrolls the panel (also over knobs,
-    which otherwise don't scroll it). A finger that lands while another one
-    is down doesn't change anything either. Mouse input is not affected.
+    Sliders and knobs that work well with touch screens (iPad), where panels
+    are scrolled by dragging them:
+
+    - Direction lock: a finger that lands on a slider or knob doesn't change it
+      until it has moved a few pixels. Then a mostly vertical movement scrolls
+      the panel (the control is left alone) and a mostly horizontal one changes
+      the value (and the panel doesn't scroll). Knobs are therefore turned by
+      dragging sideways on touch screens; only the horizontal movement counts.
+    - No jumping: the value moves relative to where the finger started (it
+      doesn't jump to the touched position), so a tap changes nothing.
+    - Multi-finger touches are ignored: a finger that lands while another one is
+      down changes nothing, and when another finger touches the screen during a
+      drag the value goes back to what it was before it (and the rest of the
+      gesture only scrolls the panel).
+
+    Mouse input is not affected.
 
   ==============================================================================
 */
@@ -30,6 +39,10 @@ namespace TouchGestures
                 ++count;
         return count;
     }
+
+    /** Distance (pixels) a finger has to move before the direction of a gesture is decided. Smaller than the distance
+        at which juce::Viewport starts scrolling (8), so that controls can stop the scroll in time. */
+    constexpr float directionLockDistance = 6.0f;
 }
 
 
@@ -52,10 +65,10 @@ public:
         if (TouchGestures::numOtherTouchesDown (e.source) > 0)
             return;  // A finger added to a gesture (e.g. scrolling with two fingers)
         gestureSource = e.source.getIndex();
-        cancelled = false;
+        state = State::undecided;
         valueBeforeGesture = getValue();
         ignoreDragFlagBeforeGesture = getViewportIgnoreDragFlag();
-        juce::Slider::mouseDown (e);
+        setViewportIgnoreDragFlag (false);  // The panel may scroll until the direction is decided
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
@@ -64,10 +77,22 @@ public:
             return juce::Slider::mouseDrag (e);
         if (e.source.getIndex() != gestureSource)
             return;
-        if (! cancelled && TouchGestures::numOtherTouchesDown (e.source) > 0)
+        if (state != State::ignored && TouchGestures::numOtherTouchesDown (e.source) > 0)
             cancelGesture();
-        if (! cancelled)
-            juce::Slider::mouseDrag (e);
+        if (state == State::undecided)
+        {
+            const auto offset = e.position - e.mouseDownPosition;
+            if (offset.getDistanceFromOrigin() < TouchGestures::directionLockDistance)
+                return;
+            if (std::abs (offset.x) <= std::abs (offset.y))
+            {
+                state = State::ignored;  // Vertical: a scroll
+                return;
+            }
+            startAdjusting (e);
+        }
+        if (state == State::adjusting)
+            juce::Slider::mouseDrag (horizontalOnly (e));
     }
 
     void mouseUp (const juce::MouseEvent& e) override
@@ -76,29 +101,68 @@ public:
             return juce::Slider::mouseUp (e);
         if (e.source.getIndex() != gestureSource)
             return;
-        if (! cancelled && TouchGestures::numOtherTouchesDown (e.source) > 0)
+        if (state == State::adjusting && TouchGestures::numOtherTouchesDown (e.source) > 0)
             cancelGesture();
-        juce::Slider::mouseUp (e);
+        if (sliderDragStarted)
+        {
+            // Ends the slider's drag (also after a cancelled one)
+            juce::Slider::mouseUp (horizontalOnly (e));
+            finishAdjusting();
+        }
         setViewportIgnoreDragFlag (ignoreDragFlagBeforeGesture);
         gestureSource = -1;
+        state = State::undecided;
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (e.source.isTouch() && (cancelled || TouchGestures::numOtherTouchesDown (e.source) > 0))
+        if (e.source.isTouch() && (state == State::ignored || TouchGestures::numOtherTouchesDown (e.source) > 0))
             return;
         juce::Slider::mouseDoubleClick (e);
     }
 
 private:
+    enum class State { undecided, adjusting, ignored };
+
+    /** The event with the vertical position of the touch-down (only horizontal movement changes the value). */
+    static juce::MouseEvent horizontalOnly (const juce::MouseEvent& e)
+    {
+        return e.withNewPosition (juce::Point<float> (e.position.x, e.mouseDownPosition.y));
+    }
+
+    void startAdjusting (const juce::MouseEvent& e)
+    {
+        state = State::adjusting;
+        setViewportIgnoreDragFlag (true);  // Horizontal: the value changes and the panel doesn't scroll
+        // Relative drag from the touch-down position, following the finger along the slider's length
+        snapsBeforeGesture = getSliderSnapsToMousePosition();
+        sensitivityBeforeGesture = getMouseDragSensitivity();
+        setSliderSnapsToMousePosition (false);
+        if (isHorizontal())
+            setMouseDragSensitivity (juce::jmax (40, getLookAndFeel().getSliderLayout (*this).sliderBounds.getWidth()));
+        sliderDragStarted = true;
+        juce::Slider::mouseDown (e.withNewPosition (e.mouseDownPosition));
+    }
+
+    void finishAdjusting()
+    {
+        setSliderSnapsToMousePosition (snapsBeforeGesture);
+        setMouseDragSensitivity (sensitivityBeforeGesture);
+        sliderDragStarted = false;
+    }
+
     void cancelGesture()
     {
-        cancelled = true;
-        setValue (valueBeforeGesture, juce::sendNotificationSync);
-        setViewportIgnoreDragFlag (false);  // The rest of the gesture scrolls the panel (also over knobs)
+        // Back to the value before the gesture (the slider's drag ends when the finger is lifted)
+        if (state == State::adjusting && getValue() != valueBeforeGesture)
+            setValue (valueBeforeGesture, juce::sendNotificationSync);
+        state = State::ignored;
+        setViewportIgnoreDragFlag (false);  // The rest of the gesture scrolls the panel
     }
 
     int gestureSource = -1;
-    bool cancelled = false, ignoreDragFlagBeforeGesture = false;
+    State state = State::undecided;
+    bool ignoreDragFlagBeforeGesture = false, snapsBeforeGesture = true, sliderDragStarted = false;
+    int sensitivityBeforeGesture = 250;
     double valueBeforeGesture = 0.0;
 };
