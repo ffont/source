@@ -567,27 +567,23 @@ public:
     void runTest() override
     {
         using namespace SourceHelpers;
-        beginTest ("Beats at the tempo from the anchor, in both directions, bars every 4 beats");
+        beginTest ("Beats at the tempo from the anchor, in both directions");
         // 4 s at 120 BPM: a beat every 0.5 s = 0.125 of the sound, anchored at 0.25
-        auto lines = getBeatLines (4.0, 120.0, 0.25, 0.0, 1.0, 0.01);
-        expectEquals ((int) lines.size(), 9);  // 0, 0.125, ..., 1
-        expectWithinAbsoluteError (lines.front().position, 0.0, 1e-9);
-        expectWithinAbsoluteError (lines.back().position, 1.0, 1e-9);
-        for (const auto& line : lines)
-            if (std::abs (line.position - 0.25) < 1e-9 || std::abs (line.position - 0.75) < 1e-9)
-                expect (line.isBar, "The anchor and 4 beats after it are bars");
-        expect (! lines[1].isBar);
-        expect (lines[2].isBar, "The anchor (0.25) starts a bar");
+        auto beats = getBeatPositions (4.0, 120.0, 0.25, 0.0, 1.0);
+        expectEquals ((int) beats.size(), 9);  // 0, 0.125, ..., 1
+        expectWithinAbsoluteError (beats.front(), 0.0, 1e-9);
+        expectWithinAbsoluteError (beats[2], 0.25, 1e-9);
+        expectWithinAbsoluteError (beats.back(), 1.0, 1e-9);
 
-        beginTest ("Only the visible range; only bars, or nothing, when lines are too close");
-        lines = getBeatLines (4.0, 120.0, 0.0, 0.3, 0.6, 0.01);
-        expectEquals ((int) lines.size(), 2);  // 0.375, 0.5
-        lines = getBeatLines (4.0, 120.0, 0.0, 0.0, 1.0, 0.2);
-        expectEquals ((int) lines.size(), 3, "Beats closer than the minimum spacing: only bars (0, 0.5, 1)");
-        expect (lines[0].isBar && lines[1].isBar && lines[2].isBar);
-        expect (getBeatLines (4.0, 120.0, 0.0, 0.0, 1.0, 0.6).empty(), "Bars too close too");
-        expect (getBeatLines (0.0, 120.0, 0.0, 0.0, 1.0, 0.01).empty());
-        expect (getBeatLines (4.0, 0.0, 0.0, 0.0, 1.0, 0.01).empty());
+        beginTest ("Only the visible range, and none when there would be too many");
+        beats = getBeatPositions (4.0, 120.0, 0.0, 0.3, 0.6);
+        expectEquals ((int) beats.size(), 2);  // 0.375, 0.5
+        expect (getBeatPositions (60.0, 120.0, 0.0, 0.0, 1.0).empty(), "A minute at 120 BPM: 121 beats, too many");
+        expectEquals ((int) getBeatPositions (60.0, 120.0, 0.0, 0.0, 0.25).size(), 31, "Zoomed in: few enough");
+        expectEquals ((int) getBeatPositions (19.5, 120.0, 0.0, 0.0, 1.0).size(), 40, "40 beats are drawn");
+        expect (getBeatPositions (20.0, 120.0, 0.0, 0.0, 1.0).empty(), "41 are not");
+        expect (getBeatPositions (0.0, 120.0, 0.0, 0.0, 1.0).empty());
+        expect (getBeatPositions (4.0, 0.0, 0.0, 0.0, 1.0).empty());
     }
 };
 
