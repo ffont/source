@@ -710,8 +710,11 @@ void ModulatorScope::paint (juce::Graphics& g)
 
     g.setColour (SourceColours::dimText.withAlpha (0.6f));
     g.setFont (juce::Font (juce::FontOptions (10.0f)));
-    g.drawText (verticalTop > 0.999f && verticalBottom < -0.999f ? "+1" : juce::String (verticalTop, 0), bounds.reduced (3.0f, 1.0f), juce::Justification::topLeft);
-    g.drawText (juce::String (verticalBottom, 0), bounds.reduced (3.0f, 1.0f), juce::Justification::bottomLeft);
+    const auto topText = labelFormatter ? labelFormatter (verticalTop)
+                                        : (verticalTop > 0.999f && verticalBottom < -0.999f ? "+1" : juce::String (verticalTop, 0));
+    const auto bottomText = labelFormatter ? labelFormatter (verticalBottom) : juce::String (verticalBottom, 0);
+    g.drawText (topText, bounds.reduced (3.0f, 1.0f), juce::Justification::topLeft);
+    g.drawText (bottomText, bounds.reduced (3.0f, 1.0f), juce::Justification::bottomLeft);
     if (message.isNotEmpty())
     {
         g.setColour (messageIsWarning ? SourceColours::warning : SourceColours::dimText.withAlpha (0.8f));
@@ -868,6 +871,44 @@ void ModulatorsComponent::ModulatorRow::updateSyncVisibility()
     attackDivision.setVisible (sync);
 }
 
+const SoundParameterInfo* ModulatorsComponent::Row::getTargetInfo() const
+{
+    const int index = target.getSelectedItemIndex();
+    return juce::isPositiveAndBelow (index, parameterNames.size()) ? findSoundParameterInfo (parameterNames[index]) : nullptr;
+}
+
+void ModulatorsComponent::Row::setUpRangeText (bool offsets)
+{
+    for (auto* s : { &minRange, &maxRange })
+    {
+        s->slider.textFromValueFunction = [this, offsets] (double normalised)
+        {
+            const auto* info = getTargetInfo();
+            if (info == nullptr)
+                return juce::String (normalised, 2);
+            const double value = offsets ? SourceHelpers::normalisedOffsetToParameterUnits (normalised, info->minValue, info->maxValue)
+                                         : SourceHelpers::normalisedToParameterValue (normalised, info->minValue, info->maxValue);
+            return SourceHelpers::formatParameterAmount (value, info->minValue, info->maxValue, offsets);
+        };
+        s->slider.valueFromTextFunction = [this, offsets] (const juce::String& text)
+        {
+            const auto* info = getTargetInfo();
+            if (info == nullptr)
+                return text.getDoubleValue();
+            const double value = SourceHelpers::parseParameterAmount (text);
+            return offsets ? SourceHelpers::parameterUnitsToNormalisedOffset (value, info->minValue, info->maxValue)
+                           : SourceHelpers::parameterValueToNormalised (value, info->minValue, info->maxValue);
+        };
+    }
+    updateRangeText();
+}
+
+void ModulatorsComponent::Row::updateRangeText()
+{
+    minRange.slider.updateText();
+    maxRange.slider.updateText();
+}
+
 ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, SourceHelpers::ModulatorType typeToUse) : type (typeToUse)
 {
     kind = SourceIDs::MODULATOR;
@@ -878,7 +919,7 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
     typeLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     addAndMakeVisible (typeLabel);
 
-    const auto parameterNames = SourceSound::getModulatableParameterNames();
+    parameterNames = SourceSound::getModulatableParameterNames();
     for (int i = 0; i < parameterNames.size(); ++i)
         target.addItem (getDisplayNameForParameter (parameterNames[i]), i + 1);
     target.setSelectedItemIndex (juce::jmax (0, parameterNames.indexOf (SourceDefaults::modulatorParameterName)), juce::dontSendNotification);
@@ -893,8 +934,10 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
         s.slider.onValueChange = [this, &owner] { owner.sendModulator (*this); };
         addAndMakeVisible (s);
     };
-    setUp (minRange, -1.0, 1.0, 0.01, SourceDefaults::modulatorMinRange, "Output when the modulator's signal is at its minimum (normalised offset added to the parameter, -1..1)");
-    setUp (maxRange, -1.0, 1.0, 0.01, SourceDefaults::modulatorMaxRange, "Output when the modulator's signal is at its maximum (normalised offset added to the parameter, -1..1)");
+    setUp (minRange, -1.0, 1.0, 0.001, SourceDefaults::modulatorMinRange, "Offset added to the parameter when the modulator's signal is at its minimum (in the parameter's units)");
+    setUp (maxRange, -1.0, 1.0, 0.001, SourceDefaults::modulatorMaxRange, "Offset added to the parameter when the modulator's signal is at its maximum (in the parameter's units)");
+    setUpRangeText (true);
+    scope.labelFormatter = [this] (float value) { return minRange.slider.getTextFromValue (value); };
     minRange.slider.setDoubleClickReturnValue (true, 0.0);
     maxRange.slider.setDoubleClickReturnValue (true, 0.0);
 
@@ -978,7 +1021,7 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
             SourceControls::setEnvelopeTimeRange (s->slider, maxTime);
     }
 
-    target.onChange = [this, &owner] { owner.sendModulator (*this); };
+    target.onChange = [this, &owner] { updateRangeText(); scope.repaint(); owner.sendModulator (*this); };
     removeButton.onClick = [this, &owner] { owner.actions.send (ACTION_REMOVE_MODULATOR, { owner.currentSoundUUID, uuid }); };
     addAndMakeVisible (removeButton);
     if (type == SourceHelpers::ModulatorType::adsr)
@@ -1024,7 +1067,7 @@ ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner, bool mp
         target.addItem (getDisplayNameForParameter (parameterNames[i]), i + 1);
     target.setSelectedItemIndex (0, juce::dontSendNotification);
     target.setTooltip ("Parameter controlled by this mapping");
-    target.onChange = [this, &owner] { owner.sendMapping (*this); };
+    target.onChange = [this, &owner] { updateRangeText(); scope.repaint(); owner.sendMapping (*this); };
     addAndMakeVisible (target);
 
     auto setUp = [this, &owner] (LabelledSlider& s, double min, double max, double interval, double value, const juce::String& tooltip)
@@ -1036,8 +1079,10 @@ ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner, bool mp
         addAndMakeVisible (s);
     };
     const juce::String sourceName = isMpe ? "the MPE dimension" : "the CC";
-    setUp (minRange, 0.0, 1.0, 0.01, 0.0, "Parameter value (normalised) when " + sourceName + " is at its minimum");
-    setUp (maxRange, 0.0, 1.0, 0.01, 1.0, "Parameter value (normalised) when " + sourceName + " is at its maximum");
+    setUp (minRange, 0.0, 1.0, 0.001, 0.0, "Parameter value when " + sourceName + " is at its minimum");
+    setUp (maxRange, 0.0, 1.0, 0.001, 1.0, "Parameter value when " + sourceName + " is at its maximum");
+    setUpRangeText (false);
+    scope.labelFormatter = [this] (float value) { return minRange.slider.getTextFromValue (value); };
     if (isMpe)
     {
         const auto sourceNames = SourceHelpers::getMpeSourceNames();
@@ -1344,6 +1389,8 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         row->target.setSelectedItemIndex (juce::jmax (0, parameterNames.indexOf (state.getProperty (SourceIDs::parameterName).toString())), juce::dontSendNotification);
         row->minRange.slider.setValue (minRange, juce::dontSendNotification);
         row->maxRange.slider.setValue (maxRange, juce::dontSendNotification);
+        row->updateRangeText();
+        row->scope.repaint();
         row->waveform.setSelectedItemIndex ((int) state.getProperty (SourceIDs::lfoWaveform, SourceDefaults::lfoWaveform), juce::dontSendNotification);
         row->rate.slider.setValue ((float) state.getProperty (SourceIDs::lfoRate, SourceDefaults::lfoRate), juce::dontSendNotification);
         row->attack.slider.setValue ((float) state.getProperty (SourceIDs::modAttack, SourceDefaults::modAttack), juce::dontSendNotification);
@@ -1388,6 +1435,8 @@ void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTr
     row.target.setSelectedItemIndex (juce::jmax (0, row.parameterNames.indexOf (parameterName)), juce::dontSendNotification);
     row.minRange.slider.setValue ((float) state.getProperty (SourceIDs::minRange, 0.0f), juce::dontSendNotification);
     row.maxRange.slider.setValue ((float) state.getProperty (SourceIDs::maxRange, 1.0f), juce::dontSendNotification);
+    row.updateRangeText();
+    row.scope.repaint();
     if (row.isMpe)
     {
         row.source.setSelectedItemIndex (juce::jmax (0, SourceHelpers::getMpeSourceNames().indexOf (state.getProperty (SourceIDs::mpeSource).toString())), juce::dontSendNotification);
@@ -1493,7 +1542,7 @@ void ModulatorsComponent::paint (juce::Graphics& g)
     g.setColour (SourceColours::dimText);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
     g.drawText (rows.isEmpty() ? "LFOs, envelopes, steps, MPE and MIDI CC mappings that modulate the sound's parameters"
-                               : "LFO/ADSR/steps output = min..max, added to the parameter (normalised); 0 = no modulation",
+                               : "LFO/ADSR/steps output = min..max, added to the parameter; 0 = no modulation",
                 header.withTrimmedLeft (90).withTrimmedRight (50), juce::Justification::centredLeft, true);
     g.drawText (juce::String (rows.size()) + " / " + juce::String (SourceSound::maxModulationsPerSound), header, juce::Justification::centredRight);
 }
