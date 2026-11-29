@@ -146,7 +146,7 @@ Note that to get **MIDI input** working you'll need to use a USB MIDI controller
 
 SOURCE can also run as a standalone app or as an audio plugin in desktop/laptop computers: **AU** and **VST3** on macOS, **VST3** and **LV2** on Linux, and **VST3** on Windows. The top bar has the presets (128 slots), the voices being played, the tempo and the output level, and the interface is organised in four tabs:
 
-**General**: getting new sounds from Freesound (by query or randomly, with license, duration and acoustic property filters), the list of sounds of the preset (each with its colour, also shown above the keyboard with the notes mapped to it; the piano button of a sound lets you add or remove its notes by tapping the keys) and the sound editor: the waveform (with draggable start/end, loop and slice markers), the sound parameters (with graphs of the filter and the envelopes) and the modulators (LFOs, envelopes, steps, pressure, velocity, mod wheel, and MPE slide and glide) and the MIDI CC mappings.
+**General**: getting new sounds from Freesound (by query or randomly, with license, duration and acoustic property filters), the list of sounds of the preset (each with its colour, also shown above the keyboard with the notes mapped to it; the piano button of a sound lets you add or remove its notes by tapping the keys) and the sound editor: the waveform (with draggable start/end, loop and slice markers, and lines at the beats of the tempo), the sound parameters (with graphs of the filter and the envelopes) and the modulators (LFOs, envelopes, steps, pressure, velocity, mod wheel, and MPE slide and glide) and the MIDI CC mappings.
 
 <p align="center">
 <img src="docs/screenshot-general.png" width="800" />

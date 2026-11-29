@@ -345,6 +345,15 @@ void WaveformComponent::paint (juce::Graphics& g)
     g.setColour (SourceColours::control.withAlpha (0.35f));
     g.fillRect (juce::Rectangle<float>::leftTopRightBottom (xFor (startPos), 0.0f, xFor (endPos), h));
 
+    // Beat lines at the tempo, anchored at the start marker (bars a bit lighter), behind the waveform
+    const auto view = getVisibleRange();
+    const double positionsPerPixel = (double) view.getLength() / juce::jmax (1.0, (double) w);
+    for (const auto& line : SourceHelpers::getBeatLines (duration, bpm, startPos, view.getStart(), view.getEnd(), 6.0 * positionsPerPixel))
+    {
+        g.setColour (juce::Colours::grey.withAlpha (line.isBar ? 0.55f : 0.3f));
+        g.fillRect (xFor ((float) line.position) - 0.5f, 0.0f, 1.0f, h);
+    }
+
     // Waveform (the peaks of the visible part, one column per pixel)
     juce::Path path;
     const int numColumns = juce::jmax (1, (int) w);
@@ -1970,6 +1979,7 @@ void SoundEditorComponent::updateModulatorScopes()
 {
     if (modulators.isVisible())
         modulators.updateScopes (sampler);
+    waveform.setBpm (sampler.getCurrentBpm());
     updateLiveGraphs();
 }
 

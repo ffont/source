@@ -874,6 +874,43 @@ namespace SourceHelpers
         return (showSign && rounded > 0.0 ? "+" : "") + juce::String (rounded, shownDecimals) + (thousands ? "k" : "");
     }
 
+    /** A line of the beat grid drawn over a waveform: its position (0..1 of the sound) and whether it starts a bar. */
+    struct BeatLine
+    {
+        double position;
+        bool isBar;
+    };
+
+    /** Beat lines of a sound of the given duration (seconds) at a tempo, anchored at the anchor position (0..1, e.g.
+        the start marker, a bar line) and extending in both directions, within [viewStart, viewEnd]. When beats would
+        be closer than minSpacing (in positions) only the bars are returned, and nothing if bars are too close too. */
+    inline std::vector<BeatLine> getBeatLines (double duration, double bpm, double anchor, double viewStart, double viewEnd,
+                                               double minSpacing, int beatsPerBar = 4)
+    {
+        std::vector<BeatLine> lines;
+        if (duration <= 0.0 || bpm <= 0.0 || viewEnd <= viewStart || beatsPerBar < 1)
+            return lines;
+        const double beatLength = 60.0 / bpm / duration;  // In positions
+        int step = 1;
+        if (beatLength < minSpacing)
+        {
+            if (beatLength * beatsPerBar < minSpacing)
+                return lines;
+            step = beatsPerBar;  // Only bars
+        }
+        const int firstBeat = (int) std::ceil ((viewStart - anchor) / beatLength);
+        const int lastBeat = (int) std::floor ((viewEnd - anchor) / beatLength);
+        if (lastBeat - firstBeat > 10000)
+            return lines;
+        for (int beat = firstBeat; beat <= lastBeat; ++beat)
+        {
+            const bool isBar = ((beat % beatsPerBar) + beatsPerBar) % beatsPerBar == 0;
+            if (step == 1 || isBar)
+                lines.push_back ({ anchor + beat * beatLength, isBar });
+        }
+        return lines;
+    }
+
     /** An offset in octaves as text ("+2.0 oct", 1 decimal). */
     inline juce::String formatOctaves (double octaves)
     {

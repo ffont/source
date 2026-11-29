@@ -42,6 +42,8 @@ public:
     /** Colour of the waveform (the colour of the sound). */
     void setWaveformColour (juce::Colour colour) { if (colour != waveformColour) { waveformColour = colour; repaint(); } }
     void setMessage (const juce::String& message) { messageText = message; repaint(); }
+    /** Tempo of the beat lines drawn behind the waveform (anchored at the start marker; 0 hides them). */
+    void setBpm (double newBpm) { if (newBpm != bpm) { bpm = newBpm; repaint(); } }
     /** Slice markers (positions 0..1). Editable ones can be dragged; inactive ones are drawn faded. */
     void setSlices (std::vector<float> positions, bool editable, bool active);
     /** Called when the user moves or removes editable slice markers (positions 0..1, sorted). */
@@ -76,6 +78,7 @@ private:
     static constexpr int numPeakBins = 65536;
     std::vector<std::pair<float, float>> peaks;  // Computed once (the audio is not referenced afterwards)
     double duration = 0.0;
+    double bpm = 0.0;
     float startPos = 0.0f, endPos = 1.0f, loopStartPos = 0.0f, loopEndPos = 1.0f;
     bool loopVisible = false;
     juce::Colour waveformColour = SourceColours::accent;
