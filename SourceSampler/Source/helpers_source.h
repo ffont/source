@@ -322,18 +322,6 @@ namespace SourceHelpers
         return mapping;
     }
 
-    inline juce::ValueTree createMpeMappingState(const juce::String& source, const juce::String& parameterName, float minRange, float maxRange, float curve)
-    {
-        juce::ValueTree mapping (SourceIDs::MPE_MAPPING);
-        SourceHelpers::createUuidProperty (mapping);
-        mapping.setProperty (SourceIDs::mpeSource, source, nullptr);
-        mapping.setProperty (SourceIDs::parameterName, parameterName, nullptr);
-        mapping.setProperty (SourceIDs::minRange, minRange, nullptr);
-        mapping.setProperty (SourceIDs::maxRange, maxRange, nullptr);
-        mapping.setProperty (SourceIDs::curve, curve, nullptr);
-        return mapping;
-    }
-
     inline juce::ValueTree createModulatorState(const juce::String& type, const juce::String& parameterName, float minRange, float maxRange,
                                                 int lfoWaveform, float lfoRate, float attack, float decay, float sustain, float release)
     {
@@ -564,70 +552,48 @@ namespace SourceHelpers
     }
 
     //==============================================================================
-    // MPE
-
-    enum class MpeSource { slide = 0, glide, strike, numSources };
-
-    inline juce::StringArray getMpeSourceNames()
-    {
-        return { MPE_SOURCE_SLIDE, MPE_SOURCE_GLIDE, MPE_SOURCE_STRIKE };
-    }
-
-    /** Returns the source with the given name, or MpeSource::numSources if the name is not valid. */
-    inline MpeSource mpeSourceFromName (const juce::String& name)
-    {
-        const int index = getMpeSourceNames().indexOf (name);
-        return index >= 0 ? (MpeSource) index : MpeSource::numSources;
-    }
-
-    inline bool isBipolarMpeSource (MpeSource source) { return source == MpeSource::glide; }
-
-    /** Applies a response curve to a normalised (0..1) MPE source value. curve is in [-1, 1]: 0 is linear,
-        positive values make the response slower at the start (exponential-like), negative values faster (log-like).
-        Bipolar sources (glide, where 0.5 is the centre) apply the curve symmetrically around the centre. */
-    inline float applyMpeCurve (float value01, float curve, bool bipolar)
-    {
-        value01 = juce::jlimit (0.0f, 1.0f, value01);
-        curve = juce::jlimit (-1.0f, 1.0f, curve);
-        if (curve == 0.0f)
-            return value01;
-        const float exponent = std::pow (4.0f, curve);
-        if (! bipolar)
-            return std::pow (value01, exponent);
-        const float centred = value01 * 2.0f - 1.0f;
-        const float shaped = std::copysign (std::pow (std::abs (centred), exponent), centred);
-        return (shaped + 1.0f) * 0.5f;
-    }
-
-    /** Maps a (curved) normalised source value to a parameter value: first to the mapping's normalised
-        [minRange, maxRange] range, then to the parameter's [parameterMin, parameterMax] range. */
-    inline float mapMpeValueToParameter (float value01, float curve, bool bipolar, float minRange, float maxRange, float parameterMin, float parameterMax,
-                                         bool octaves = false)
-    {
-        const float normalised = juce::jmap (applyMpeCurve (value01, curve, bipolar), minRange, maxRange);
-        if (octaves && parameterMin > 0.0f && parameterMax > parameterMin)
-            return juce::jlimit (parameterMin, parameterMax, parameterMin * std::pow (parameterMax / parameterMin, normalised));
-        return juce::jmap (normalised, parameterMin, parameterMax);
-    }
-
-    //==============================================================================
     // Modulators: internal signals (LFO, ADSR) that modulate a sound parameter, independently for each voice.
     // A modulator's signal goes from 0 to 1 and its output is jmap (signal, minRange, maxRange), an offset added to
     // the target parameter in its normalised (0..1) range. With minRange = maxRange = 0 (the default) there is no
     // modulation.
 
-    enum class ModulatorType { lfo = 0, adsr, steps, aftertouch, velocity, numTypes };
+    enum class ModulatorType { lfo = 0, adsr, steps, pressure, velocity, slide, glide, numTypes };
 
     inline juce::StringArray getModulatorTypeNames()
     {
-        return { MODULATOR_TYPE_LFO, MODULATOR_TYPE_ADSR, MODULATOR_TYPE_STEPS, MODULATOR_TYPE_AFTERTOUCH, MODULATOR_TYPE_VELOCITY };
+        return { MODULATOR_TYPE_LFO, MODULATOR_TYPE_ADSR, MODULATOR_TYPE_STEPS, MODULATOR_TYPE_PRESSURE, MODULATOR_TYPE_VELOCITY,
+                 MODULATOR_TYPE_SLIDE, MODULATOR_TYPE_GLIDE };
     }
 
-    /** Returns the type with the given name, or ModulatorType::numTypes if the name is not valid. */
+    /** Returns the type with the given name, or ModulatorType::numTypes if the name is not valid ("aftertouch", the
+        old name of pressure, is accepted). */
     inline ModulatorType modulatorTypeFromName (const juce::String& name)
     {
+        if (name == MODULATOR_TYPE_AFTERTOUCH_LEGACY)
+            return ModulatorType::pressure;
         const int index = getModulatorTypeNames().indexOf (name);
         return index >= 0 ? (ModulatorType) index : ModulatorType::numTypes;
+    }
+
+    /** Modulators whose signal comes from the played notes (no settings other than the target and min/max). */
+    inline bool isNoteSignalModulatorType (ModulatorType type)
+    {
+        return type == ModulatorType::pressure || type == ModulatorType::velocity || type == ModulatorType::slide || type == ModulatorType::glide;
+    }
+
+    /** Modulators that only receive a signal with MPE input enabled (per-note expressions). */
+    inline bool isMpeOnlyModulatorType (ModulatorType type)
+    {
+        return type == ModulatorType::slide || type == ModulatorType::glide;
+    }
+
+    /** Output of a modulator for its signal: min..max for signals of 0..1, and for bipolar signals (glide, -1..1) min
+        at -1, 0 at the centre and max at 1. */
+    inline float modulatorOutput (float signal, float minRange, float maxRange, bool bipolar) noexcept
+    {
+        if (! bipolar)
+            return juce::jmap (signal, minRange, maxRange);
+        return signal >= 0.0f ? signal * maxRange : -signal * minRange;
     }
 
     enum LfoWaveform { lfoSine = 0, lfoTriangle, lfoSawUp, lfoSawDown, lfoSquare, lfoRandom, numLfoWaveforms };

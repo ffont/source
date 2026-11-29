@@ -203,7 +203,8 @@ class ModulatorsComponent : public juce::Component
 public:
     explicit ModulatorsComponent (SourceActionSender actionSender);
 
-    /** Shows the modulators, MPE mappings and MIDI CC mappings of the sound (in the order they were added). */
+    /** Shows the modulators of the sound and, in their own section below, its MIDI CC mappings (in the order they
+        were added). */
     void updateFromState (const juce::String& soundUUID, const juce::ValueTree& soundState, bool mpeEnabled);
     /** Reads the new modulator values of the voices playing the sound (call it periodically). */
     void updateScopes (SourceSampler& sampler);
@@ -235,7 +236,7 @@ private:
     /** A row of the list: a modulator, an MPE mapping or a MIDI CC mapping. */
     struct Row : public juce::Component
     {
-        juce::Identifier kind;  // SourceIDs::MODULATOR, MPE_MAPPING or MIDI_CC_MAPPING
+        juce::Identifier kind;  // SourceIDs::MODULATOR or MIDI_CC_MAPPING
         juce::String uuid;
         juce::Label typeLabel;
         juce::ComboBox target;
@@ -275,13 +276,16 @@ private:
         virtual bool isBeingEdited() const = 0;
         void paint (juce::Graphics& g) override;
         static constexpr int typeLabelWidth = 72;
+        virtual int getTypeLabelWidth() const { return typeLabelWidth; }
     };
 
     struct ModulatorRow : public Row
     {
         ModulatorRow (ModulatorsComponent& owner, SourceHelpers::ModulatorType type);
         void updateSyncVisibility();
-        bool isSourceType() const { return type == SourceHelpers::ModulatorType::aftertouch || type == SourceHelpers::ModulatorType::velocity; }
+        /** Pressure, velocity, slide and glide: their signal comes from the notes (only target, min and max). */
+        bool isSourceType() const { return SourceHelpers::isNoteSignalModulatorType (type); }
+        int getTypeLabelWidth() const override { return SourceHelpers::isMpeOnlyModulatorType (type) ? 118 : typeLabelWidth; }
         int getControlsHeight() const override
         {
             if (type == SourceHelpers::ModulatorType::steps) return 150;
@@ -303,40 +307,41 @@ private:
         EnvelopeGraphComponent envelopeGraph;  // ADSR modulators show their envelope instead of the oscilloscope
     };
 
-    /** MPE mapping (per-note expression -> parameter value of that note) or MIDI CC mapping (CC -> the sound's
-        parameter value, for all notes). Min and max are normalised parameter values (shown in the parameter's units). */
+    /** MIDI CC mapping (CC -> the sound's parameter value, for all notes, saved in the preset). Min and max are
+        normalised parameter values (shown in the parameter's units). */
     struct MappingRow : public Row
     {
-        MappingRow (ModulatorsComponent& owner, bool isMpe);
+        explicit MappingRow (ModulatorsComponent& owner);
         int getControlsHeight() const override { return 62; }
-        int getExtraStackedControlsHeight() const override { return isMpe ? 30 : 0; }  // The curve goes to a third line
         bool isBeingEdited() const override;
         void resized() override;
-        const bool isMpe;
-        juce::ComboBox source;  // MPE
-        LabelledSlider curve { "Curve" };  // MPE
-        LabelledSlider ccNumber { "CC" };  // MIDI CC
+        LabelledSlider ccNumber { "CC" };
         ModulatorScope scope;
     };
 
     void addModulator (SourceHelpers::ModulatorType type);
-    void addMapping (bool isMpe);
+    void addMapping();
     void sendModulator (ModulatorRow& row);
     void sendMapping (MappingRow& row);
-    void updateModulatorRow (ModulatorRow& row, const juce::ValueTree& state);
-    void updateMappingRow (MappingRow& row, const juce::ValueTree& state, bool mpeEnabled);
+    void updateModulatorRow (ModulatorRow& row, const juce::ValueTree& state, bool mpeEnabled);
+    void updateMappingRow (MappingRow& row, const juce::ValueTree& state);
+    /** The buttons that add modulators (the MIDI CC section has its own). */
     std::vector<juce::TextButton*> getAddButtons()
     {
-        return { &addLfoButton, &addAdsrButton, &addStepsButton, &addAftertouchButton, &addVelocityButton, &addMpeButton, &addCcButton };
+        return { &addLfoButton, &addAdsrButton, &addStepsButton, &addPressureButton, &addVelocityButton, &addSlideButton, &addGlideButton };
     }
+    /** Height of the modulators section (header, rows and add buttons) at the given width. */
+    int getModulatorsSectionHeight (int width);
     SourceActionSender actions;
     juce::String currentSoundUUID;
     juce::OwnedArray<Row> rows;
     std::vector<ModulatorRow*> modulatorRows;  // In the order of the modulators (the index used by the voices' history)
-    std::vector<MappingRow*> mpeRows, ccRows;  // In the order of the MPE / MIDI CC mappings
+    std::vector<MappingRow*> ccRows;  // In the order of the MIDI CC mappings (shown in their own section, below)
     juce::TextButton addLfoButton { "Add LFO" }, addAdsrButton { "Add ADSR" }, addStepsButton { "Add steps" };
-    juce::TextButton addAftertouchButton { "Add aftertouch" }, addVelocityButton { "Add velocity" };
-    juce::TextButton addMpeButton { "Add MPE" }, addCcButton { "Add MIDI CC" };
+    juce::TextButton addPressureButton { "Add pressure" }, addVelocityButton { "Add velocity" };
+    juce::TextButton addSlideButton { "Add slide (MPE only)" }, addGlideButton { "Add glide (MPE only)" };
+    juce::TextButton addCcButton { "Add MIDI CC" };
+    int ccSectionY = 0;  // Top of the MIDI CC section (its header)
     std::map<int, uint32_t> lastReadCounts;  // Per voice
 };
 

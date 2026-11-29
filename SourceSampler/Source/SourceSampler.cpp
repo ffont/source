@@ -1380,23 +1380,6 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
         int bendRange = parameters.size() > 1 && parameters[1].isNotEmpty() ? parameters[1].getIntValue() : mpePitchBendRange.get();
         setMpeSettings(enabled, bendRange);
     }
-    else if (actionName == ACTION_ADD_OR_UPDATE_MPE_MAPPING){
-        juce::String soundUUID = parameters[0];
-        juce::String uuid = parameters[1];
-        juce::String source = parameters[2];
-        juce::String parameterName = parameters[3];
-        float minRange = parameters[4].getFloatValue();
-        float maxRange = parameters[5].getFloatValue();
-        float curve = parameters[6].getFloatValue();
-        if (auto* sound = sounds->getSoundWithUUID(soundUUID)){
-            sound->addOrEditMpeMapping(uuid, source, parameterName, minRange, maxRange, curve);
-        }
-    }
-    else if (actionName == ACTION_REMOVE_MPE_MAPPING){
-        if (auto* sound = sounds->getSoundWithUUID(parameters[0])){
-            sound->removeMpeMapping(parameters[1]);
-        }
-    }
     
     // Modulator actions -----------------------------------------------------------------------------------
     else if (actionName == ACTION_ADD_OR_UPDATE_MODULATOR){
@@ -1676,7 +1659,7 @@ void SourceSampler::addOrReplaceSoundFromBasicSoundProperties(const juce::String
             juce::ValueTree soundToReplaceState = presetState.getChildWithProperty(SourceIDs::uuid, soundUUID);
             for (int i=0; i<soundToReplaceState.getNumChildren(); i++){
                 auto child = soundToReplaceState.getChild(i);
-                if (child.hasType(SourceIDs::MIDI_CC_MAPPING) || child.hasType(SourceIDs::MPE_MAPPING) || child.hasType(SourceIDs::MODULATOR)){
+                if (child.hasType(SourceIDs::MIDI_CC_MAPPING) || child.hasType(SourceIDs::MODULATOR)){
                     juce::ValueTree copyChild = child.createCopy();
                     sourceSound.addChild(copyChild, -1, nullptr);
                 }
@@ -1754,7 +1737,7 @@ bool SourceSampler::replaceSoundAudio(const juce::String& soundUUID, int soundID
     }
     for (int i = 0; i < oldSound.getNumChildren(); ++i){
         auto child = oldSound.getChild(i);
-        if (child.hasType(SourceIDs::MIDI_CC_MAPPING) || child.hasType(SourceIDs::MPE_MAPPING) || child.hasType(SourceIDs::MODULATOR))
+        if (child.hasType(SourceIDs::MIDI_CC_MAPPING) || child.hasType(SourceIDs::MODULATOR))
             newSound.addChild(child.createCopy(), -1, nullptr);
     }
     presetState.removeChild(index, nullptr);

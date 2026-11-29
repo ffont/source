@@ -407,13 +407,14 @@ public:
             expectWithinAbsoluteError (steadyCrossings (bent), referenceCrossings * 2, 4);
         }
 
-        beginTest ("MPE: mappings modulate parameters per note (slide -> gain), only when MPE is enabled");
+        beginTest ("MPE: slide and glide modulators modulate parameters per note, only when MPE is enabled");
         {
             Fixture f;
             auto* sound = f.addSound (f.sineFile, 60);
             expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
-            // Slide 0 -> gain -80 dB, slide 1 -> gain +12 dB (normalised range 0..1 of the gain parameter)
-            sound->addOrEditMpeMapping (juce::Uuid().toString(), MPE_SOURCE_SLIDE, "gain", 0.0f, 1.0f, 0.0f);
+            // Slide 0 -> gain -1 (silent), slide 1 -> no offset
+            const auto slideUuid = juce::Uuid().toString();
+            sound->addOrEditModulator (slideUuid, MODULATOR_TYPE_SLIDE, "gain", -1.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
             auto slide = [] (int channel, int value)
             {
                 juce::MidiBuffer midi;
@@ -424,7 +425,7 @@ public:
             f.synth.setMpeSettings (false, 48);
             f.render (slide (2, 0), 1);
             const float withoutMpe = TestUtils::rms (f.render (noteOn (60, 2), 8));
-            expectGreaterThan (withoutMpe, 0.01f, "Mappings must be ignored when MPE is disabled");
+            expectGreaterThan (withoutMpe, 0.01f, "Slide modulators do nothing when MPE is disabled");
             f.synth.allNotesOff (0, false);
 
             f.synth.setMpeSettings (true, 48);
@@ -434,26 +435,27 @@ public:
             f.render (slide (3, 127), 1);
             const float loud = TestUtils::rms (f.render (noteOn (60, 3), 8));
             expectLessThan (silent, 0.001f);
-            expectGreaterThan (loud, withoutMpe);
+            expectWithinAbsoluteError (loud, withoutMpe, withoutMpe * 0.05f);
             expectEquals ((float) sound->state.getProperty (SourceIDs::gain), SourceDefaults::gain, "The sound parameter itself must not change");
 
             // Changing the slide while the note plays changes its level
             f.render (slide (3, 0), 2);
             expectLessThan (TestUtils::rms (f.render ({}, 4)), 0.001f);
+            f.synth.allNotesOff (0, false);
+            sound->removeModulator (slideUuid);
 
-            // Each voice publishes the value of each mapping (for the UI)
-            SourceSamplerVoice* voice = nullptr;
-            for (int i = 0; i < f.synth.getNumVoices(); ++i)
-                if (f.synth.getVoice (i)->isVoiceActive())
-                    voice = static_cast<SourceSamplerVoice*> (f.synth.getVoice (i));
-            expect (voice != nullptr);
-            if (voice != nullptr)
+            // Glide: no offset at the centre, min when bent down (silent), max when bent up
+            sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_GLIDE, "gain", -1.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            auto bend = [] (int channel, int value)
             {
-                expectEquals (voice->getPublishedNumMpeValues(), 1);
-                expectWithinAbsoluteError (voice->getPublishedMpeValue (0), 0.0f, 1.0e-4f);
-                f.render (slide (3, 127), 2);
-                expectWithinAbsoluteError (voice->getPublishedMpeValue (0), 1.0f, 1.0e-4f);
-            }
+                juce::MidiBuffer midi;
+                midi.addEvent (juce::MidiMessage::pitchWheel (channel, value), 0);
+                return midi;
+            };
+            f.render (bend (4, 8192), 1);
+            expectWithinAbsoluteError (TestUtils::rms (f.render (noteOn (60, 4), 8)), withoutMpe, withoutMpe * 0.05f, "Centre: no offset");
+            f.render (bend (4, 0), 2);
+            expectLessThan (TestUtils::rms (f.render ({}, 4)), 0.001f, "Bent down: min offset");
         }
 
         beginTest ("Modulators: state, validation and removal");
@@ -492,7 +494,7 @@ public:
             expectEquals (sound->getLastCcValue (200), -1.0f);
         }
 
-        beginTest ("Old Mod/Vel parameters are converted to aftertouch and velocity modulators");
+        beginTest ("Old Mod/Vel parameters are converted to pressure and velocity modulators");
         {
             auto soundState = SourceHelpers::createEmptySourceSoundState();
             soundState.setProperty (SourceIDs::filterCutoff, 1000.0f, nullptr);
@@ -515,10 +517,10 @@ public:
                         return m;
                 return juce::ValueTree();
             };
-            auto gain = find (MODULATOR_TYPE_AFTERTOUCH, "gain");
+            auto gain = find (MODULATOR_TYPE_PRESSURE, "gain");
             expect (gain.isValid());
             expectWithinAbsoluteError ((float) gain.getProperty (SourceIDs::maxRange), 6.0f / 92.0f, 1.0e-4f);
-            auto cutoff = find (MODULATOR_TYPE_AFTERTOUCH, "filterCutoff");
+            auto cutoff = find (MODULATOR_TYPE_PRESSURE, "filterCutoff");
             expect (cutoff.isValid());
             expectWithinAbsoluteError ((float) cutoff.getProperty (SourceIDs::maxRange), (float) (std::log2 (11.0) / std::log2 (2000.0)), 1.0e-4f,
                                        "Cutoff x11 at full aftertouch (log2 (11) octaves of the 11 octaves of the range)");
@@ -536,7 +538,7 @@ public:
             expectEquals (numAfter, 3, "Converting again does nothing");
         }
 
-        beginTest ("Velocity and aftertouch modulators, and muted sounds");
+        beginTest ("Velocity and pressure modulators, and muted sounds");
         {
             Fixture f;
             auto* sound = f.addSound (f.sineFile, 60);
@@ -564,8 +566,8 @@ public:
             expectLessThan (soft, loud * 0.1f, "Low velocity: towards the min offset");
             sound->removeModulator (velocityUuid);
 
-            // Aftertouch (channel pressure) moves the gain from min (silent) to max (normal)
-            sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_AFTERTOUCH, "gain", -1.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            // Pressure (channel pressure) moves the gain from min (silent) to max (normal)
+            sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_PRESSURE, "gain", -1.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
             expectLessThan (TestUtils::rms (f.render (noteOn (60), 4)), 0.001f, "No pressure");
             juce::MidiBuffer pressure;
             pressure.addEvent (juce::MidiMessage::channelPressureChange (1, 127), 0);
@@ -657,21 +659,16 @@ public:
             expectEquals (SourceHelpers::cleanSliceTimes ({ 0.3f, -1.0f, 0.001f, 0.3f, 0.2f }).size(), (size_t) 2);
         }
 
-        beginTest ("Modulators, MPE mappings and MIDI CC mappings share a limit of 16 per sound");
+        beginTest ("Modulators and MIDI CC mappings have a limit of 16 each per sound");
         {
             Fixture f;
             auto* sound = f.addSound (f.sineFile, 60);
-            for (int i = 0; i < 10; ++i)
+            for (int i = 0; i < 17; ++i)
                 sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_LFO, "gain", 0.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < 17; ++i)
                 sound->addOrEditMidiMapping (juce::Uuid().toString(), 10 + i, "gain", 0.0f, 1.0f);
-            for (int i = 0; i < 2; ++i)
-                sound->addOrEditMpeMapping (juce::Uuid().toString(), MPE_SOURCE_SLIDE, "gain", 0.0f, 1.0f, 0.0f);
-            expectEquals (sound->getNumModulations(), 16);
-            sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_ADSR, "gain", 0.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
-            sound->addOrEditMidiMapping (juce::Uuid().toString(), 20, "gain", 0.0f, 1.0f);
-            sound->addOrEditMpeMapping (juce::Uuid().toString(), MPE_SOURCE_GLIDE, "gain", 0.0f, 1.0f, 0.0f);
-            expectEquals (sound->getNumModulations(), 16, "No more can be added");
+            expectEquals (sound->getNumModulators(), 16);
+            expectEquals (sound->getNumMidiCCMappings(), 16);
         }
 
         beginTest ("Modulators: a square LFO on gain modulates the level of each note, the default range does nothing");

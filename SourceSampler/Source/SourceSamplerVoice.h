@@ -66,7 +66,6 @@ public:
     void setMpeState (bool enabled, int perNotePitchBendRange, int initialPressure, int initialSlide, int masterPitchWheelValue);
     /** Pitch bend received on the MPE master channel (applies to all voices using the sound's pitch bend range). */
     void setMasterPitchBend (int pitchWheelValue);
-    float getMpeSourceValue (SourceHelpers::MpeSource source) const noexcept;  // Normalised 0..1
 
     //==============================================================================
     // Modulators
@@ -83,13 +82,6 @@ public:
     }
     /** Incremented each time a note starts (so readers know when a new note started in this voice). */
     uint32_t getModulatorNoteCounter() const noexcept { return modulatorNoteCounter.load (std::memory_order_acquire); }
-    /** Current value of each MPE mapping of the sound for this voice (normalised parameter value, 0..1), published by
-        the audio thread. getPublishedNumMpeValues() is 0 when MPE is off. */
-    int getPublishedNumMpeValues() const noexcept { return publishedNumMpeValues.load (std::memory_order_acquire); }
-    float getPublishedMpeValue (int index) const noexcept
-    {
-        return publishedMpeValues[(size_t) juce::jlimit (0, SourceSound::maxMpeMappings - 1, index)].load (std::memory_order_relaxed);
-    }
     /** Envelopes of the note being played, published by the audio thread for the UI (graphs of the envelopes). Times
         are in seconds since the note started; the release times are -1 while the note is held. The amplitude and
         filter envelopes are not released in trigger mode, modulator envelopes always are. */
@@ -119,23 +111,11 @@ public:
 
 
 private:
-    /** Returns the value of a sound parameter for this voice: the sound's value, or the value set by an MPE mapping,
-        plus the offsets of the modulators that target the parameter. */
+    /** Returns the value of a sound parameter for this voice: the sound's value plus the offsets of the modulators
+        that target the parameter. */
     float getParam (SourceSamplerSound* sound, const juce::Identifier& identifier) const noexcept
     {
-        float value = 0.0f;
-        bool overridden = false;
-        for (int i = 0; i < numParameterOverrides; ++i)
-        {
-            if (parameterOverrides[(size_t) i].first == identifier)
-            {
-                value = parameterOverrides[(size_t) i].second;
-                overridden = true;
-                break;
-            }
-        }
-        if (! overridden)
-            value = sound->getParameterFloat (identifier);
+        const float value = sound->getParameterFloat (identifier);
         for (int i = 0; i < numModulationOffsets; ++i)
         {
             const auto& offset = modulationOffsets[(size_t) i];
@@ -176,8 +156,6 @@ private:
     std::array<std::array<std::atomic<float>, modulatorHistorySize>, SourceSound::maxModulators> modulatorHistory {};
     std::atomic<uint32_t> modulatorHistoryCount { 0 };
     std::atomic<uint32_t> modulatorNoteCounter { 0 };
-    std::array<std::atomic<float>, SourceSound::maxMpeMappings> publishedMpeValues {};
-    std::atomic<int> publishedNumMpeValues { 0 };
     // State published for the UI (envelopes and signal before the filter)
     int64_t samplesSinceNoteOn = 0;
     int64_t envelopeReleaseSample = -1, modulatorReleaseSample = -1;
@@ -191,7 +169,6 @@ private:
     std::atomic<uint32_t> analysisWriteCount { 0 };
     std::atomic<double> publishedSampleRate { 44100.0 };
     void publishEnvelopes() noexcept;  // Audio thread
-    void updateMpeParameterOverrides (SourceSamplerSound* sound);
     void publishState (SourceSamplerSound* playingSound) noexcept;  // Audio thread, pass nullptr when the voice stops
     std::atomic<bool> publishedActive { false };
     std::atomic<const SourceSound*> publishedSourceSound { nullptr };
@@ -201,15 +178,11 @@ private:
     bool mpeMode = false;
     int mpePitchBendRange = SourceDefaults::mpePitchBendRange;
     float mpePress = 0.0f;   // 0..1
-    float currentPressure = 0.0f;  // Aftertouch / channel pressure of the note (0..1), for aftertouch modulators
+    float currentPressure = 0.0f;  // Poly aftertouch / channel pressure / MPE pressure of the note (0..1), for pressure modulators
     float mpeSlide = 0.5f;   // 0..1
     float mpeGlide = 0.0f;   // -1..1
     int pendingMasterPitchWheelValue = 8192;
     double masterPitchBendSemitones = 0.0;
-    SourceSound::MpeMappings mpeMappings;  // Copy of the sound's MPE mappings
-    int numMpeMappings = 0;
-    std::array<std::pair<juce::Identifier, float>, SourceSound::maxMpeMappings> parameterOverrides;
-    int numParameterOverrides = 0;
     
     int pluginNumChannelsSize = 0;
     int currentlyPlayedNoteIndex = 0;

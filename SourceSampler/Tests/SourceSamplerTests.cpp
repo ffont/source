@@ -345,47 +345,18 @@ public:
             expectEquals ((int) sampler.state.getProperty (SourceIDs::mpePitchBendRange), 96, "Bend range is clamped");
         }
 
-        beginTest ("MPE mappings can be added, updated, removed, and are saved in presets");
+        beginTest ("Old presets: MPE mappings are removed and aftertouch modulators become pressure modulators");
         {
-            Fixture f;
-            auto sound = f.addLocalSound ("a", 440.0);
-            const auto soundUUID = sound.getProperty (SourceIDs::uuid).toString();
-            const auto mappingUUID = juce::Uuid().toString();
-            f.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, { soundUUID, mappingUUID, MPE_SOURCE_STRIKE, "filterCutoff", "0.1", "0.9", "0.5" });
-            auto mapping = sound.getChildWithProperty (SourceIDs::uuid, mappingUUID);
-            expect (mapping.hasType (SourceIDs::MPE_MAPPING));
-            expectEquals (mapping.getProperty (SourceIDs::mpeSource).toString(), juce::String (MPE_SOURCE_STRIKE));
-            expectEquals ((float) mapping.getProperty (SourceIDs::curve), 0.5f);
-
-            f.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, { soundUUID, mappingUUID, MPE_SOURCE_SLIDE, "pan", "0", "1", "5" });
-            expectEquals (mapping.getProperty (SourceIDs::mpeSource).toString(), juce::String (MPE_SOURCE_SLIDE));
-            expectEquals ((float) mapping.getProperty (SourceIDs::curve), 1.0f, "Curve is clamped");
-
-            // Invalid sources / parameters (or int parameters) are ignored
-            f.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, { soundUUID, juce::Uuid().toString(), "notASource", "pan", "0", "1", "0" });
-            f.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, { soundUUID, juce::Uuid().toString(), "press", "pan", "0", "1", "0" });  // Pressure is used by aftertouch modulators
-            f.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, { soundUUID, juce::Uuid().toString(), MPE_SOURCE_SLIDE, "notAParameter", "0", "1", "0" });
-            f.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, { soundUUID, juce::Uuid().toString(), MPE_SOURCE_SLIDE, "launchMode", "0", "1", "0" });
-            int numMappings = 0;
-            for (const auto& child : sound)
-                if (child.hasType (SourceIDs::MPE_MAPPING)) ++numMappings;
-            expectEquals (numMappings, 1);
-
-            f.send (ACTION_SAVE_PRESET, { "MPE preset", "4" });
-            f.send (ACTION_LOAD_PRESET, { "6" });
-            f.send (ACTION_LOAD_PRESET, { "4" });
-            auto loadedSound = f.preset().getChild (0);
-            auto loadedMapping = loadedSound.getChildWithProperty (SourceIDs::uuid, mappingUUID);
-            expect (loadedMapping.hasType (SourceIDs::MPE_MAPPING), "MPE mapping not saved in preset");
-            if (auto* loaded = f.sampler.getSoundWithUUID (loadedSound.getProperty (SourceIDs::uuid).toString()))
-            {
-                SourceSound::MpeMappings copy;
-                expectEquals (loaded->copyMpeMappings (copy), 1, "Audio thread mappings not rebuilt after loading the preset");
-                expect (copy[0].parameter == SourceIDs::pan);
-            }
-
-            f.send (ACTION_REMOVE_MPE_MAPPING, { loadedSound.getProperty (SourceIDs::uuid).toString(), mappingUUID });
-            expect (! loadedSound.getChildWithProperty (SourceIDs::uuid, mappingUUID).isValid());
+            auto soundState = SourceHelpers::createEmptySourceSoundState();
+            juce::ValueTree oldMapping (SourceIDs::MPE_MAPPING);
+            oldMapping.setProperty (SourceIDs::parameterName, "gain", nullptr);
+            soundState.addChild (oldMapping, -1, nullptr);
+            soundState.addChild (SourceHelpers::createModulatorState ("aftertouch", "gain", 0.0f, 0.5f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f), -1, nullptr);
+            soundState.addChild (SourceHelpers::createMidiMappingState (74, "gain", 0.0f, 1.0f), -1, nullptr);
+            SourceSound::convertLegacyModulationParameters (soundState);
+            expect (! soundState.getChildWithName (SourceIDs::MPE_MAPPING).isValid());
+            expectEquals (soundState.getChildWithName (SourceIDs::MODULATOR).getProperty (SourceIDs::modulatorType).toString(), juce::String (MODULATOR_TYPE_PRESSURE));
+            expect (soundState.getChildWithName (SourceIDs::MIDI_CC_MAPPING).isValid(), "MIDI CC mappings are kept");
         }
 
         beginTest ("In MPE mode, controllers on member channels don't trigger MIDI CC mappings");

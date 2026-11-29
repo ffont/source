@@ -156,8 +156,8 @@ public:
     int getServerInterfaceHttpPort();
     int getServerInterfaceWSPort();
     
-    /** Replaces the audio of a sound keeping all its settings (parameters, notes, root note, MIDI channel, MIDI and
-        MPE mappings). Message thread. Returns false if the sound doesn't exist. */
+    /** Replaces the audio of a sound keeping all its settings (parameters, notes, root note, MIDI channel, modulators and
+        MIDI CC mappings). Message thread. Returns false if the sound doesn't exist. */
     bool replaceSoundAudio(const juce::String& soundUUID, int soundID, const juce::String& soundName, const juce::String& soundUser,
                            const juce::String& soundLicense, const juce::String& previewURL, const juce::String& localFilePath,
                            const juce::String& format, int sizeBytes, juce::StringArray slices);

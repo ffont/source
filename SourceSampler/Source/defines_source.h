@@ -164,8 +164,6 @@
 
 // MPE actions
 #define ACTION_SET_MPE_SETTINGS "/set_mpe_settings"  // enabled (0/1);perNotePitchBendRange (semitones)
-#define ACTION_ADD_OR_UPDATE_MPE_MAPPING "/add_or_update_mpe_mapping"  // soundUUID;mappingUUID;source;parameterName;minRange;maxRange;curve
-#define ACTION_REMOVE_MPE_MAPPING "/remove_mpe_mapping"  // soundUUID;mappingUUID
 
 // Modulator actions (modulators are internal signals, LFO or ADSR, that modulate a sound parameter per voice)
 #define ACTION_ADD_OR_UPDATE_MODULATOR "/add_or_update_modulator"  // soundUUID;modulatorUUID;type;parameterName;minRange;maxRange;lfoWaveform;lfoRate;attack;decay;sustain;release;lfoAttack;sync;lfoSyncDivision;lfoAttackDivision;numSteps;stepsRate;stepsSyncLength;stepValues (comma separated)
@@ -173,8 +171,11 @@
 #define MODULATOR_TYPE_LFO "lfo"
 #define MODULATOR_TYPE_ADSR "adsr"
 #define MODULATOR_TYPE_STEPS "steps"
-#define MODULATOR_TYPE_AFTERTOUCH "aftertouch"  // Signal: aftertouch/channel pressure plus the mod wheel (clamped to 1)
-#define MODULATOR_TYPE_VELOCITY "velocity"      // Signal: note velocity (after the sound's velocity sensitivity)
+#define MODULATOR_TYPE_PRESSURE "pressure"  // Signal: poly aftertouch, channel pressure or MPE pressure, plus the mod wheel (clamped to 1)
+#define MODULATOR_TYPE_VELOCITY "velocity"  // Signal: note velocity (after the sound's velocity sensitivity; MPE "strike")
+#define MODULATOR_TYPE_SLIDE "slide"        // Signal (MPE only): per-note CC74 (0..1)
+#define MODULATOR_TYPE_GLIDE "glide"        // Signal (MPE only): per-note pitch bend (-1..1: min when fully down, 0 at the centre, max when fully up)
+#define MODULATOR_TYPE_AFTERTOUCH_LEGACY "aftertouch"  // Old name of "pressure" (converted when presets load)
 
 // External sound downloads actions
 #define ACTION_DOWNLOADING_SOUND_PROGRESS "/downloading_sound_progress"
@@ -213,11 +214,8 @@
 // MPE (MIDI Polyphonic Expression). SOURCE implements the MPE lower zone: master channel 1, member channels 2-16
 #define MPE_MASTER_CHANNEL 1
 #define MPE_SLIDE_CC 74
-// Per-note pressure is not an MPE mapping source: it is the same signal as aftertouch, used by "aftertouch"
-// modulators (per note in MPE mode)
-#define MPE_SOURCE_SLIDE "slide"    // Per-note CC74 (0..1)
-#define MPE_SOURCE_GLIDE "glide"    // Per-note pitch bend (-1..1, mapped to 0..1 for mappings)
-#define MPE_SOURCE_STRIKE "strike"  // Note-on velocity (0..1)
+// Per-note MPE expressions are modulator signals: pressure ("pressure" modulators, also aftertouch), slide and glide
+// ("slide" and "glide" modulators), strike (the note-on velocity, "velocity" modulators)
 
 
 namespace SourceDefaults
@@ -296,7 +294,6 @@ inline float maxRange = 127.0;
 
 inline bool mpeEnabled = false;
 inline int mpePitchBendRange = 48;  // Semitones of per-note pitch bend (standard MPE default)
-inline float mpeCurve = 0.0f;  // 0 = linear
 
 // Modulators (min/max are offsets in the target parameter's normalised range: 0/0 = no modulation)
 inline juce::String modulatorParameterName = "pitch";
@@ -396,11 +393,9 @@ DECLARE_ID (maxRange)
 
 DECLARE_ID (numResultsLastQuery)
 
-DECLARE_ID (MPE_MAPPING)
+DECLARE_ID (MPE_MAPPING)  // Old MPE mappings (removed when presets load: slide and glide are now modulators)
 DECLARE_ID (mpeEnabled)
 DECLARE_ID (mpePitchBendRange)
-DECLARE_ID (mpeSource)
-DECLARE_ID (curve)
 
 DECLARE_ID (MODULATOR)
 DECLARE_ID (modulatorType)

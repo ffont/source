@@ -18,7 +18,7 @@ controller, Python bindings): `elk_platform/`, `SourceShepherdPush2Controller/`,
 
 - `Source/SourceSampler.{h,cpp}`: the sampler: state (`juce::ValueTree state`), presets, global settings, action
   handling (`actionListenerCallback`), Freesound queries, tempo.
-- `Source/SourceSamplerSound.{h,cpp}`: `SourceSound` (a sound of the preset: parameters, MIDI CC / MPE mappings,
+- `Source/SourceSamplerSound.{h,cpp}`: `SourceSound` (a sound of the preset: parameters, MIDI CC mappings,
   modulators, loading/downloading) and `SourceSamplerSound` (one loaded sample in the synth).
 - `Source/SourceSamplerVoice.{h,cpp}`: rendering, per-voice MPE overrides and modulators (LFO/ADSR/steps), state
   published for the UI (play position, modulator history).
@@ -32,7 +32,7 @@ controller, Python bindings): `elk_platform/`, `SourceShepherdPush2Controller/`,
 - `Source/SourceParameters.h` + `data_for_code_gen.csv` + `generate_code.py`: per-sound parameters are code-generated.
   To add/change one, edit the CSV and run `python generate_code.py -i` (it rewrites the "auto-generated code" blocks).
 - `Source/UI/`: native editor. `NativeEditor` (header, tabs, General tab), `SoundEditorComponent` (sound parameters and
-  the Modulators list: modulators + MPE/MIDI CC mappings with scopes), `SoundListComponent`, `SearchPanel` +
+  the Modulators list with scopes and, below it, the MIDI CC mappings section), `SoundListComponent`, `SearchPanel` +
   `SoundMapComponent`, `FxPanel`, `SettingsPanel` (iPad: audio/MIDI and Link), `SourceLookAndFeel.h` (colours, cards,
   icon buttons).
 - `Tests/`: JUCE unit tests (one executable, `SourceSamplerTests`). `SamplerRenderTests.cpp` renders audio through the
@@ -72,7 +72,7 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
 ## Architecture rules (important)
 
 - **State**: everything persistent lives in the `ValueTree` (`SourceSampler::state`: global settings, `PRESET`, its
-  `SOUND`s with `SOUND_SAMPLE`, `MIDI_CC_MAPPING`, `MPE_MAPPING` and `MODULATOR` children). Presets are this tree saved
+  `SOUND`s with `SOUND_SAMPLE`, `MIDI_CC_MAPPING` and `MODULATOR` children; old `MPE_MAPPING` children are dropped on load). Presets are this tree saved
   as XML; keep the format backwards compatible (new properties need defaults; old presets from the hardware unit must
   still load).
 - **Actions**: UIs (native, web, Python, hardware) change the sampler only through action messages
@@ -82,13 +82,15 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
   try-locks spin locks) or reads `CachedValue`s that the message thread writes without a copy: it uses snapshots
   (see `copyMpeMappings`/`copyModulators`) and atomics. Background work (loading, downloads, queries, stretching)
   posts results back to the message thread. The UI reads voice state only through atomics published by the voices
-  (`getPublishedState`, modulator history, MPE values, envelopes, the signal before the filter) via `SourceSampler::getVoicesInfo`/`forEachVoicePlayingSound`.
-- **Modulation**: MIDI CC mappings set the sound's parameter value (all notes, saved in the preset). MPE mappings
-  replace a parameter per note. Modulators (LFO/ADSR/steps/aftertouch/velocity) add an offset in the parameter's
+  (`getPublishedState`, modulator history, envelopes, the signal before the filter) via `SourceSampler::getVoicesInfo`/`forEachVoicePlayingSound`.
+- **Modulation**: MIDI CC mappings set the sound's parameter value (all notes, saved in the preset; shown in their own
+  section). Modulators (LFO/ADSR/steps/pressure/velocity, and slide/glide, MPE only) add an offset in the parameter's
   normalised range per voice (min = max = 0 means none). The filter cutoff is modulated in octaves
-  (`SourceHelpers::isOctaveScaleParameter`: offsets multiply it, mapping values are on a log scale). Velocity and aftertouch only act through modulators (the old
-  `mod2*`/`vel2*` parameters are converted when presets load, see `convertLegacyModulationParameters`). Modulators and
-  mappings share a limit of 16 per sound and target the `midiCCenabled` parameters. Voices of sounds with modulators
+  (`SourceHelpers::isOctaveScaleParameter`: offsets multiply it, mapping values are on a log scale). Pressure is poly
+  aftertouch, channel pressure or MPE pressure (plus the mod wheel); velocity is also the MPE strike. Velocity and
+  pressure only act through modulators (old `mod2*`/`vel2*` parameters, "aftertouch" modulators and MPE mappings are
+  converted or dropped when presets load, see `convertLegacyModulationParameters`). Modulators and MIDI CC mappings
+  have a limit of 16 each per sound and target the `midiCCenabled` parameters. Voices of sounds with modulators
   render in 32-sample chunks. Muted sounds keep playing silently.
 - **Tempo**: synced LFOs/steps and FX rates use `SourceSamplerSynthesiser::getCurrentBpm()` (and `SourceFxChain::setTempo`),
   set every block by the processor.

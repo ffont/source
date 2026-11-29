@@ -259,40 +259,29 @@ public:
 };
 
 
-class MpeHelpersTests : public juce::UnitTest
+class ModulatorTypeTests : public juce::UnitTest
 {
 public:
-    MpeHelpersTests() : juce::UnitTest ("MPE helpers", "Source") {}
+    ModulatorTypeTests() : juce::UnitTest ("Modulator types", "Source") {}
 
     void runTest() override
     {
-        beginTest ("Source names round-trip");
-        for (const auto& name : SourceHelpers::getMpeSourceNames())
-            expect (SourceHelpers::mpeSourceFromName (name) != SourceHelpers::MpeSource::numSources);
-        expect (SourceHelpers::mpeSourceFromName ("nope") == SourceHelpers::MpeSource::numSources);
+        using namespace SourceHelpers;
+        beginTest ("Type names round-trip, aftertouch is the old name of pressure");
+        for (const auto& name : getModulatorTypeNames())
+            expectEquals (getModulatorTypeNames()[(int) modulatorTypeFromName (name)], name);
+        expect (modulatorTypeFromName ("aftertouch") == ModulatorType::pressure);
+        expect (modulatorTypeFromName ("strike") == ModulatorType::numTypes, "Strike is velocity");
+        expect (isMpeOnlyModulatorType (ModulatorType::slide) && isMpeOnlyModulatorType (ModulatorType::glide));
+        expect (! isMpeOnlyModulatorType (ModulatorType::pressure) && ! isMpeOnlyModulatorType (ModulatorType::velocity));
+        expect (isNoteSignalModulatorType (ModulatorType::glide) && ! isNoteSignalModulatorType (ModulatorType::lfo));
 
-        beginTest ("Linear curve is the identity and curves keep the end points");
-        for (float x : { 0.0f, 0.25f, 0.5f, 1.0f })
-            expectWithinAbsoluteError (SourceHelpers::applyMpeCurve (x, 0.0f, false), x, 1.0e-6f);
-        for (float curve : { -1.0f, -0.3f, 0.5f, 1.0f })
-        {
-            expectWithinAbsoluteError (SourceHelpers::applyMpeCurve (0.0f, curve, false), 0.0f, 1.0e-6f);
-            expectWithinAbsoluteError (SourceHelpers::applyMpeCurve (1.0f, curve, false), 1.0f, 1.0e-6f);
-        }
-
-        beginTest ("Positive curves start slow, negative curves start fast");
-        expectLessThan (SourceHelpers::applyMpeCurve (0.5f, 0.5f, false), 0.5f);
-        expectGreaterThan (SourceHelpers::applyMpeCurve (0.5f, -0.5f, false), 0.5f);
-
-        beginTest ("Bipolar curves are symmetric around the centre");
-        expectWithinAbsoluteError (SourceHelpers::applyMpeCurve (0.5f, 0.8f, true), 0.5f, 1.0e-6f);
-        const float up = SourceHelpers::applyMpeCurve (0.75f, 0.8f, true) - 0.5f;
-        const float down = 0.5f - SourceHelpers::applyMpeCurve (0.25f, 0.8f, true);
-        expectWithinAbsoluteError (up, down, 1.0e-6f);
-
-        beginTest ("Values are mapped to the mapping range and then to the parameter range");
-        expectWithinAbsoluteError (SourceHelpers::mapMpeValueToParameter (1.0f, 0.0f, false, 0.0f, 0.5f, -80.0f, 12.0f), -34.0f, 1.0e-4f);
-        expectWithinAbsoluteError (SourceHelpers::mapMpeValueToParameter (0.0f, 0.0f, false, 1.0f, 0.0f, 0.0f, 100.0f), 100.0f, 1.0e-4f);  // Inverted ranges
+        beginTest ("Outputs: min..max, and bipolar signals (glide) with 0 at the centre");
+        expectWithinAbsoluteError (modulatorOutput (0.25f, -0.2f, 0.6f, false), 0.0f, 1.0e-6f);
+        expectEquals (modulatorOutput (0.0f, -0.3f, 0.5f, true), 0.0f);
+        expectEquals (modulatorOutput (1.0f, -0.3f, 0.5f, true), 0.5f);
+        expectEquals (modulatorOutput (-1.0f, -0.3f, 0.5f, true), -0.3f);
+        expectWithinAbsoluteError (modulatorOutput (-0.5f, -0.3f, 0.5f, true), -0.15f, 1.0e-6f);
     }
 };
 
@@ -563,7 +552,6 @@ public:
         expectWithinAbsoluteError (normalisedToParameterValue (1.0, 10.0f, 20000.0f, true), 20000.0, 1e-3);
         expectWithinAbsoluteError (normalisedToParameterValue (0.5, 10.0f, 20000.0f, true), std::sqrt (200000.0), 1e-3);
         expectWithinAbsoluteError (parameterValueToNormalised (std::sqrt (200000.0), 10.0f, 20000.0f, true), 0.5, 1e-9);
-        expectWithinAbsoluteError (mapMpeValueToParameter (1.0f, 0.0f, false, 0.0f, 0.5f, 10.0f, 20000.0f, true), (float) std::sqrt (200000.0), 0.01f);
         expectEquals (formatOctaves (2.04), juce::String ("+2.0 oct"));
         expectEquals (formatOctaves (-1.25), juce::String ("-1.3 oct"));
         expectEquals (formatOctaves (-0.01), juce::String ("0.0 oct"));
@@ -575,7 +563,7 @@ static ModulatorHelpersTests modulatorHelpersTests;
 static ParameterUnitsTests parameterUnitsTests;
 static LicenseHelpersTests licenseHelpersTests;
 static NoteLayoutTests noteLayoutTests;
-static MpeHelpersTests mpeHelpersTests;
+static ModulatorTypeTests modulatorTypeTests;
 static NoteIndexTests noteIndexTests;
 static StateHelpersTests stateHelpersTests;
 static GraphHelpersTests graphHelpersTests;

@@ -596,13 +596,6 @@ void ParameterControl::resized()
 }
 
 
-static juce::String getMpeSourceDisplayName (const juce::String& name)
-{
-    if (name == MPE_SOURCE_SLIDE)  return "Slide";
-    if (name == MPE_SOURCE_GLIDE)  return "Glide";
-    if (name == MPE_SOURCE_STRIKE) return "Strike";
-    return name;
-}
 
 
 //==============================================================================
@@ -951,8 +944,9 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
 {
     kind = SourceIDs::MODULATOR;
     const bool isLfo = type == SourceHelpers::ModulatorType::lfo;
-    const char* typeNames[] = { "LFO", "ADSR", "Steps", "Aftertouch", "Velocity" };
-    typeLabel.setText (typeNames[juce::jlimit (0, 4, (int) type)], juce::dontSendNotification);
+    // Pressure: poly aftertouch, channel pressure or MPE pressure. Velocity is also the MPE "strike".
+    const char* typeNames[] = { "LFO", "ADSR", "Steps", "Pressure", "Velocity", "Slide (MPE only)", "Glide (MPE only)" };
+    typeLabel.setText (typeNames[juce::jlimit (0, 6, (int) type)], juce::dontSendNotification);
     typeLabel.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
     typeLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     addAndMakeVisible (typeLabel);
@@ -1090,10 +1084,10 @@ void ModulatorsComponent::Row::paint (juce::Graphics& g)
 }
 
 //------------------------------------------------------------------------------
-ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner, bool mpe) : isMpe (mpe)
+ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner)
 {
-    kind = isMpe ? SourceIDs::MPE_MAPPING : SourceIDs::MIDI_CC_MAPPING;
-    typeLabel.setText (isMpe ? "MPE" : "MIDI CC", juce::dontSendNotification);
+    kind = SourceIDs::MIDI_CC_MAPPING;
+    typeLabel.setText ("MIDI CC", juce::dontSendNotification);
     typeLabel.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
     typeLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     addAndMakeVisible (typeLabel);
@@ -1104,7 +1098,7 @@ ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner, bool mp
     for (int i = 0; i < parameterNames.size(); ++i)
         target.addItem (getDisplayNameForParameter (parameterNames[i]), i + 1);
     target.setSelectedItemIndex (0, juce::dontSendNotification);
-    target.setTooltip ("Parameter controlled by this mapping");
+    target.setTooltip ("Parameter set by this MIDI CC");
     target.onChange = [this, &owner] { updateRangeText(); scope.repaint(); owner.sendMapping (*this); };
     addAndMakeVisible (target);
 
@@ -1116,91 +1110,45 @@ ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner, bool mp
         s.slider.onValueChange = [this, &owner] { owner.sendMapping (*this); };
         addAndMakeVisible (s);
     };
-    const juce::String sourceName = isMpe ? "the MPE dimension" : "the CC";
-    setUp (minRange, 0.0, 1.0, 0.001, 0.0, "Parameter value when " + sourceName + " is at its minimum");
-    setUp (maxRange, 0.0, 1.0, 0.001, 1.0, "Parameter value when " + sourceName + " is at its maximum");
+    setUp (minRange, 0.0, 1.0, 0.001, 0.0, "Parameter value when the CC is at its minimum");
+    setUp (maxRange, 0.0, 1.0, 0.001, 1.0, "Parameter value when the CC is at its maximum");
     setUpRangeText (false);
     scope.labelFormatter = [this] (float value) { return minRange.slider.getTextFromValue (value); };
-    if (isMpe)
-    {
-        const auto sourceNames = SourceHelpers::getMpeSourceNames();
-        for (int i = 0; i < sourceNames.size(); ++i)
-            source.addItem (getMpeSourceDisplayName (sourceNames[i]), i + 1);
-        source.setSelectedItemIndex (0, juce::dontSendNotification);
-        source.setTooltip ("Slide: CC74, Glide: per-note pitch bend, Strike: note velocity. Per-note pressure is aftertouch: use the Modulation section");
-        source.onChange = [this, &owner] { owner.sendMapping (*this); };
-        addAndMakeVisible (source);
-        setUp (curve, -1.0, 1.0, 0.01, 0.0, "Response curve: 0 = linear, positive = slow start, negative = fast start");
-        curve.slider.setDoubleClickReturnValue (true, 0.0);
-    }
-    else
-    {
-        setUp (ccNumber, 0.0, 127.0, 1.0, 1.0, "MIDI CC number");
-        ccNumber.slider.setSliderStyle (juce::Slider::IncDecButtons);
-        ccNumber.slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 36, 20);
-        ccNumber.slider.setIncDecButtonsMode (juce::Slider::incDecButtonsDraggable_Vertical);
-    }
-    removeButton.onClick = [this, &owner]
-    {
-        owner.actions.send (isMpe ? ACTION_REMOVE_MPE_MAPPING : ACTION_REMOVE_CC_MAPPING, { owner.currentSoundUUID, uuid });
-    };
+    setUp (ccNumber, 0.0, 127.0, 1.0, 1.0, "MIDI CC number");
+    ccNumber.slider.setSliderStyle (juce::Slider::IncDecButtons);
+    ccNumber.slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 36, 20);
+    ccNumber.slider.setIncDecButtonsMode (juce::Slider::incDecButtonsDraggable_Vertical);
+    removeButton.onClick = [this, &owner] { owner.actions.send (ACTION_REMOVE_CC_MAPPING, { owner.currentSoundUUID, uuid }); };
     addAndMakeVisible (removeButton);
     scope.setVerticalRange (0.0f, 1.0f);
-    scope.setTooltip (isMpe ? "Value set by the mapping (normalised parameter value), one line per note"
-                            : "Value set by the mapping (normalised parameter value) when the CC is received; the last value is held");
+    scope.setTooltip ("Value set by the mapping when the CC is received; the last value is held");
     addAndMakeVisible (scope);
 }
 
 bool ModulatorsComponent::MappingRow::isBeingEdited() const
 {
-    for (auto* s : { &minRange, &maxRange, &curve, &ccNumber })
+    for (auto* s : { &minRange, &maxRange, &ccNumber })
         if (s->slider.isMouseButtonDown())
             return true;
-    return target.isPopupActive() || source.isPopupActive();
+    return target.isPopupActive();
 }
 
 void ModulatorsComponent::MappingRow::resized()
 {
-    // Two lines: type, MPE source and target or target and CC number | min, max (and curve). Information on the right.
+    // Two lines: type, target and CC number | min, max. The value on the right.
     auto b = getLocalBounds().reduced (6, 4);
     scope.setBounds (removeScopeArea (b));
-    const bool threeLines = isMpe && isStackedAt (getWidth());
-    auto line1 = b.removeFromTop (b.getHeight() / (threeLines ? 3 : 2));
-    auto line2 = b.removeFromTop (threeLines ? b.getHeight() / 2 : b.getHeight());
-    auto line3 = b;
+    auto line1 = b.removeFromTop (b.getHeight() / 2);
+    auto line2 = b;
     auto centred = [] (juce::Rectangle<int> r, int height) { return r.withSizeKeepingCentre (r.getWidth(), height); };
     removeButton.setBounds (line1.removeFromRight (22).withSizeKeepingCentre (22, 20));
-    typeLabel.setBounds (line1.removeFromLeft (typeLabelWidth));
-    if (isMpe)
-    {
-        // The expression first, then the parameter it sets
-        source.setBounds (centred (line1.removeFromLeft (juce::jmin (110, line1.getWidth() / 3)), 22));
-        line1.removeFromLeft (6);
-        target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() - 6)), 22));
-        if (threeLines)
-        {
-            const int halfWidth = line2.getWidth() / 2;
-            minRange.setBounds (centred (line2.removeFromLeft (halfWidth), 22));
-            maxRange.setBounds (centred (line2, 22));
-            curve.setBounds (centred (line3.removeFromLeft (halfWidth), 22));
-        }
-        else
-        {
-            const int width = line2.getWidth() / 3;
-            minRange.setBounds (centred (line2.removeFromLeft (width), 22));
-            maxRange.setBounds (centred (line2.removeFromLeft (width), 22));
-            curve.setBounds (centred (line2, 22));
-        }
-    }
-    else
-    {
-        target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() / 2)), 22));
-        line1.removeFromLeft (6);
-        ccNumber.setBounds (centred (line1.removeFromLeft (juce::jmin (130, line1.getWidth() - 6)), 24));
-        const int halfWidth = line2.getWidth() / 2;
-        minRange.setBounds (centred (line2.removeFromLeft (halfWidth), 22));
-        maxRange.setBounds (centred (line2, 22));
-    }
+    typeLabel.setBounds (line1.removeFromLeft (getTypeLabelWidth()));
+    target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() / 2)), 22));
+    line1.removeFromLeft (6);
+    ccNumber.setBounds (centred (line1.removeFromLeft (juce::jmin (130, line1.getWidth() - 6)), 24));
+    const int halfWidth = line2.getWidth() / 2;
+    minRange.setBounds (centred (line2.removeFromLeft (halfWidth), 22));
+    maxRange.setBounds (centred (line2, 22));
 }
 
 
@@ -1220,7 +1168,7 @@ void ModulatorsComponent::ModulatorRow::resized()
     auto centred = [] (juce::Rectangle<int> r, int height) { return r.withSizeKeepingCentre (r.getWidth(), height); };
 
     removeButton.setBounds (line1.removeFromRight (22).withSizeKeepingCentre (22, 20));
-    typeLabel.setBounds (line1.removeFromLeft (typeLabelWidth));
+    typeLabel.setBounds (line1.removeFromLeft (getTypeLabelWidth()));
     target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() / 2)), 22));
     line1.removeFromLeft (6);
     if (type == SourceHelpers::ModulatorType::lfo || type == SourceHelpers::ModulatorType::steps)
@@ -1268,29 +1216,30 @@ ModulatorsComponent::ModulatorsComponent (SourceActionSender actionSender) : act
     addLfoButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::lfo); };
     addAdsrButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::adsr); };
     addStepsButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::steps); };
-    addAftertouchButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::aftertouch); };
+    addPressureButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::pressure); };
     addVelocityButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::velocity); };
-    addAftertouchButton.setTooltip ("Modulate a parameter with the aftertouch (channel or polyphonic pressure) plus the mod wheel");
-    addVelocityButton.setTooltip ("Modulate a parameter with the velocity of each note");
-    addAndMakeVisible (addAftertouchButton);
-    addAndMakeVisible (addVelocityButton);
+    addSlideButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::slide); };
+    addGlideButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::glide); };
+    addPressureButton.setTooltip ("Modulate a parameter with the pressure of each note (polyphonic aftertouch, channel pressure or MPE pressure) plus the mod wheel");
+    addVelocityButton.setTooltip ("Modulate a parameter with the velocity of each note (also the MPE strike)");
+    addSlideButton.setTooltip ("Modulate a parameter with the MPE slide of each note (per-note CC74). Needs MPE input (Settings tab)");
+    addGlideButton.setTooltip ("Modulate a parameter with the MPE glide of each note (per-note pitch bend: min when bent down, 0 at the centre, max when bent up). Needs MPE input (Settings tab)");
+    for (auto* button : { &addPressureButton, &addVelocityButton, &addSlideButton, &addGlideButton })
+        addAndMakeVisible (button);
     addStepsButton.setTooltip ("Add a sequence of steps (cycled at a rate or synced to the tempo; restarts with each note)");
     addAndMakeVisible (addStepsButton);
     addLfoButton.setTooltip ("Add a low frequency oscillator (restarts with each note)");
     addAdsrButton.setTooltip ("Add an envelope (attack, decay, sustain, release; restarts with each note)");
-    addMpeButton.onClick = [this] { addMapping (true); };
-    addCcButton.onClick = [this] { addMapping (false); };
-    addMpeButton.setTooltip ("Map a per-note MPE expression (slide, glide, strike) to a parameter of the note");
+    addCcButton.onClick = [this] { addMapping(); };
     addCcButton.setTooltip ("Map a MIDI CC to a parameter of the sound (changes the sound's value, for all notes)");
     addAndMakeVisible (addLfoButton);
     addAndMakeVisible (addAdsrButton);
-    addAndMakeVisible (addMpeButton);
     addAndMakeVisible (addCcButton);
 }
 
 void ModulatorsComponent::addModulator (SourceHelpers::ModulatorType type)
 {
-    if (currentSoundUUID.isEmpty() || rows.size() >= SourceSound::maxModulationsPerSound)
+    if (currentSoundUUID.isEmpty() || (int) modulatorRows.size() >= SourceSound::maxModulators)
         return;
     // Send the defaults of a new row (the row is then created from the state)
     ModulatorRow row (*this, type);
@@ -1298,11 +1247,11 @@ void ModulatorsComponent::addModulator (SourceHelpers::ModulatorType type)
     sendModulator (row);
 }
 
-void ModulatorsComponent::addMapping (bool isMpe)
+void ModulatorsComponent::addMapping()
 {
-    if (currentSoundUUID.isEmpty() || rows.size() >= SourceSound::maxModulationsPerSound)
+    if (currentSoundUUID.isEmpty() || (int) ccRows.size() >= SourceSound::maxMidiCCMappings)
         return;
-    MappingRow row (*this, isMpe);
+    MappingRow row (*this);
     row.uuid = juce::Uuid().toString();
     row.target.setSelectedItemIndex (juce::jmax (0, row.parameterNames.indexOf ("filterCutoff")), juce::dontSendNotification);
     sendMapping (row);
@@ -1313,12 +1262,7 @@ void ModulatorsComponent::sendMapping (MappingRow& row)
     if (currentSoundUUID.isEmpty())
         return;
     const auto parameterName = row.parameterNames[juce::jmax (0, row.target.getSelectedItemIndex())];
-    if (row.isMpe)
-        actions.send (ACTION_ADD_OR_UPDATE_MPE_MAPPING, {
-            currentSoundUUID, row.uuid, SourceHelpers::getMpeSourceNames()[juce::jmax (0, row.source.getSelectedItemIndex())], parameterName,
-            juce::String (row.minRange.slider.getValue()), juce::String (row.maxRange.slider.getValue()), juce::String (row.curve.slider.getValue()) });
-    else
-        actions.send (ACTION_ADD_OR_UPDATE_CC_MAPPING, {
+    actions.send (ACTION_ADD_OR_UPDATE_CC_MAPPING, {
             currentSoundUUID, row.uuid, juce::String ((int) row.ccNumber.slider.getValue()), parameterName,
             juce::String (row.minRange.slider.getValue()), juce::String (row.maxRange.slider.getValue()) });
 }
@@ -1347,16 +1291,17 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
     {
         rows.clear();
         modulatorRows.clear();
-        mpeRows.clear();
         ccRows.clear();
         lastReadCounts.clear();
     }
     currentSoundUUID = soundUUID;
 
+    // The modulators, then the MIDI CC mappings (their own section)
     std::vector<juce::ValueTree> states;
-    for (const auto& child : soundState)
-        if (child.hasType (SourceIDs::MODULATOR) || child.hasType (SourceIDs::MPE_MAPPING) || child.hasType (SourceIDs::MIDI_CC_MAPPING))
-            states.push_back (child);
+    for (const auto& type : { SourceIDs::MODULATOR, SourceIDs::MIDI_CC_MAPPING })
+        for (const auto& child : soundState)
+            if (child.hasType (type))
+                states.push_back (child);
     auto getModulatorType = [] (const juce::ValueTree& state)
     {
         const auto type = SourceHelpers::modulatorTypeFromName (state.getProperty (SourceIDs::modulatorType).toString());
@@ -1376,7 +1321,6 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
     {
         rows.clear();
         modulatorRows.clear();
-        mpeRows.clear();
         ccRows.clear();
         for (const auto& state : states)
         {
@@ -1388,8 +1332,8 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
             }
             else
             {
-                auto* row = new MappingRow (*this, state.hasType (SourceIDs::MPE_MAPPING));
-                (row->isMpe ? mpeRows : ccRows).push_back (row);
+                auto* row = new MappingRow (*this);
+                ccRows.push_back (row);
                 addAndMakeVisible (rows.add (row));
             }
         }
@@ -1400,20 +1344,24 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
         auto* row = rows[(int) i];
         row->uuid = states[i].getProperty (SourceIDs::uuid).toString();
         if (row->kind == SourceIDs::MODULATOR)
-            updateModulatorRow (*static_cast<ModulatorRow*> (row), states[i]);
+            updateModulatorRow (*static_cast<ModulatorRow*> (row), states[i], mpeEnabled);
         else
-            updateMappingRow (*static_cast<MappingRow*> (row), states[i], mpeEnabled);
+            updateMappingRow (*static_cast<MappingRow*> (row), states[i]);
     }
-    const bool canAdd = soundUUID.isNotEmpty() && rows.size() < SourceSound::maxModulationsPerSound;
+    const bool canAddModulators = soundUUID.isNotEmpty() && (int) modulatorRows.size() < SourceSound::maxModulators;
     for (auto* button : getAddButtons())
-        button->setEnabled (canAdd);
+        button->setEnabled (canAddModulators);
+    addCcButton.setEnabled (soundUUID.isNotEmpty() && (int) ccRows.size() < SourceSound::maxMidiCCMappings);
     if (needsRebuild)
         resized();
 }
 
-void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const juce::ValueTree& state)
+void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const juce::ValueTree& state, bool mpeEnabled)
 {
     auto* row = &modulatorRow;
+    // Slide and glide need MPE input
+    if (SourceHelpers::isMpeOnlyModulatorType (row->type))
+        row->scope.setMessage (mpeEnabled ? juce::String() : "MPE input is disabled (enable it in the Settings tab)", ! mpeEnabled);
     const auto parameterNames = SourceSound::getModulatableParameterNames();
         const float minRange = state.getProperty (SourceIDs::minRange, SourceDefaults::modulatorMinRange);
         const float maxRange = state.getProperty (SourceIDs::maxRange, SourceDefaults::modulatorMaxRange);
@@ -1450,23 +1398,10 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         }
 }
 
-void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTree& state, bool mpeEnabled)
+void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTree& state)
 {
     const juce::String parameterName = state.getProperty (SourceIDs::parameterName).toString();
-    juce::String info;
-    bool warning = false;
-    if (row.isMpe)
-    {
-        const auto source = state.getProperty (SourceIDs::mpeSource).toString();
-        info = mpeEnabled ? "Per note: " + getMpeSourceDisplayName (source).toLowerCase() + " sets the value of the note"
-                          : "MPE input is disabled (enable it in the Settings tab)";
-        warning = ! mpeEnabled;
-    }
-    else
-    {
-        info = "CC " + state.getProperty (SourceIDs::ccNumber, 1).toString() + " sets the sound's value (all notes)";
-    }
-    row.scope.setMessage (info, warning);
+    row.scope.setMessage ("CC " + state.getProperty (SourceIDs::ccNumber, 1).toString() + " sets the sound's value (all notes)", false);
     row.scope.setRange ((float) state.getProperty (SourceIDs::minRange, 0.0f), (float) state.getProperty (SourceIDs::maxRange, 1.0f));
     if (row.isBeingEdited())
         return;
@@ -1475,15 +1410,7 @@ void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTr
     row.maxRange.slider.setValue ((float) state.getProperty (SourceIDs::maxRange, 1.0f), juce::dontSendNotification);
     row.updateRangeText();
     row.scope.repaint();
-    if (row.isMpe)
-    {
-        row.source.setSelectedItemIndex (juce::jmax (0, SourceHelpers::getMpeSourceNames().indexOf (state.getProperty (SourceIDs::mpeSource).toString())), juce::dontSendNotification);
-        row.curve.slider.setValue ((float) state.getProperty (SourceIDs::curve, 0.0f), juce::dontSendNotification);
-    }
-    else
-    {
-        row.ccNumber.slider.setValue ((int) state.getProperty (SourceIDs::ccNumber, 1), juce::dontSendNotification);
-    }
+    row.ccNumber.slider.setValue ((int) state.getProperty (SourceIDs::ccNumber, 1), juce::dontSendNotification);
 }
 
 void ModulatorsComponent::updateScopes (SourceSampler& sampler)
@@ -1518,11 +1445,6 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
                 envelopeDots[m].push_back ({ SourceColours::voiceColour (voiceIndex), envelopes.noteSeconds, envelopes.modulatorReleaseSeconds,
                                              voice.getPublishedModulatorEnvelope ((int) m) });
 
-        // MPE mappings: the value of each note (sampled at the UI rate, expressions change slowly)
-        const uint32_t voiceNoteCounter = voice.getModulatorNoteCounter();
-        const int numMpeValues = voice.getPublishedNumMpeValues();
-        for (int m = 0; m < juce::jmin ((int) mpeRows.size(), numMpeValues); ++m)
-            mpeRows[(size_t) m]->scope.addValues (voiceIndex, voiceNoteCounter, { voice.getPublishedMpeValue (m) }, SourceSamplerVoice::modulatorHistoryRate, now);
         if (modulatorRows.empty())
             return;
 
@@ -1549,47 +1471,63 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
             modulatorRows[m]->envelopeGraph.setDots (std::move (envelopeDots[m]));
     for (auto* row : modulatorRows)
         row->scope.advanceTime (now);
-    for (auto* row : mpeRows)
-        row->scope.advanceTime (now);
     for (auto* row : ccRows)
         row->scope.advanceTime (now);
 }
 
+static constexpr int addButtonMinWidth = 124, addButtonMaxWidth = 150, addButtonGap = 6;
+
 static int getNumAddButtonRows (int width, int numButtons)
 {
-    // Buttons of at least 90 px (or one row if they all fit)
-    const int perRow = juce::jlimit (1, numButtons, (width + 6) / 96);
+    // Buttons of at least addButtonMinWidth (or one row if they all fit)
+    const int perRow = juce::jlimit (1, numButtons, (width + addButtonGap) / (addButtonMinWidth + addButtonGap));
     return (numButtons + perRow - 1) / perRow;
+}
+
+int ModulatorsComponent::getModulatorsSectionHeight (int width)
+{
+    int height = 28 + 8;
+    for (auto* row : modulatorRows)
+        height += row->getPreferredHeight (width) + 4;
+    return height + getNumAddButtonRows (width, (int) getAddButtons().size()) * 26;
 }
 
 int ModulatorsComponent::getIdealHeight (int width)
 {
-    int height = 28 + 8;
-    for (auto* row : rows)
+    // Modulators, then the MIDI CC section (a gap, its header, its rows and its add button)
+    int height = getModulatorsSectionHeight (width) + 14 + 28;
+    for (auto* row : ccRows)
         height += row->getPreferredHeight (width) + 4;
-    const int numButtons = (int) getAddButtons().size();
-    return height + getNumAddButtonRows (width, numButtons) * 26;
+    return height + 4 + 26;
 }
 
 void ModulatorsComponent::paint (juce::Graphics& g)
 {
-    auto header = getLocalBounds().removeFromTop (24);
-    g.setColour (SourceColours::text);
-    g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
-    g.drawText ("Modulators", header, juce::Justification::centredLeft);
-    g.setColour (SourceColours::dimText);
-    g.setFont (juce::Font (juce::FontOptions (11.0f)));
-    g.drawText (rows.isEmpty() ? "LFOs, envelopes, steps, MPE and MIDI CC mappings that modulate the sound's parameters"
-                               : "LFO/ADSR/steps output = min..max, added to the parameter; 0 = no modulation",
-                header.withTrimmedLeft (90).withTrimmedRight (50), juce::Justification::centredLeft, true);
-    g.drawText (juce::String (rows.size()) + " / " + juce::String (SourceSound::maxModulationsPerSound), header, juce::Justification::centredRight);
+    auto drawHeader = [&g] (juce::Rectangle<int> header, const juce::String& title, const juce::String& description, const juce::String& count)
+    {
+        g.setColour (SourceColours::text);
+        g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+        g.drawText (title, header, juce::Justification::centredLeft);
+        const int titleWidth = (int) juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), title) + 14;
+        g.setColour (SourceColours::dimText);
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawText (description, header.withTrimmedLeft (titleWidth).withTrimmedRight (50), juce::Justification::centredLeft, true);
+        g.drawText (count, header, juce::Justification::centredRight);
+    };
+    drawHeader (getLocalBounds().removeFromTop (24), "Modulators",
+                modulatorRows.empty() ? "LFOs, envelopes, steps and per-note signals that modulate the sound's parameters"
+                                      : "Output = min..max, added to the parameter (per note); 0 = no modulation",
+                juce::String ((int) modulatorRows.size()) + " / " + juce::String (SourceSound::maxModulators));
+    drawHeader (juce::Rectangle<int> (0, ccSectionY, getWidth(), 24), "MIDI CC",
+                "A MIDI CC sets the value of a parameter of the sound (all notes, saved in the preset)",
+                juce::String ((int) ccRows.size()) + " / " + juce::String (SourceSound::maxMidiCCMappings));
 }
 
 void ModulatorsComponent::resized()
 {
     auto b = getLocalBounds();
     b.removeFromTop (28);
-    for (auto* row : rows)
+    for (auto* row : modulatorRows)
     {
         row->setBounds (b.removeFromTop (row->getPreferredHeight (getWidth())));
         b.removeFromTop (4);
@@ -1599,12 +1537,26 @@ void ModulatorsComponent::resized()
     const auto addButtons = getAddButtons();
     const int numRows = getNumAddButtonRows (b.getWidth(), (int) addButtons.size());
     const int perRow = ((int) addButtons.size() + numRows - 1) / numRows;
-    const int width = juce::jmin (110, (b.getWidth() - 6 * (perRow - 1)) / perRow);
+    const int width = juce::jmin (addButtonMaxWidth, (b.getWidth() - addButtonGap * (perRow - 1)) / perRow);
     for (size_t i = 0; i < addButtons.size(); ++i)
     {
         const int rowIndex = (int) i / perRow, column = (int) i % perRow;
-        addButtons[i]->setBounds (b.getX() + column * (width + 6), b.getY() + rowIndex * 26, width, 22);
+        addButtons[i]->setBounds (b.getX() + column * (width + addButtonGap), b.getY() + rowIndex * 26, width, 22);
     }
+    b.removeFromTop (numRows * 26);
+
+    // MIDI CC section
+    b.removeFromTop (14);
+    ccSectionY = b.getY();
+    b.removeFromTop (28);
+    for (auto* row : ccRows)
+    {
+        row->setBounds (b.removeFromTop (row->getPreferredHeight (getWidth())));
+        b.removeFromTop (4);
+    }
+    b.removeFromTop (4);
+    addCcButton.setBounds (b.getX(), b.getY(), width, 22);
+    repaint();
 }
 
 //==============================================================================

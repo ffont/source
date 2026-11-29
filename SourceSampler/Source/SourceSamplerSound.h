@@ -240,34 +240,8 @@ public:
     float getLastCcValue(int ccNumber) const { return ccNumber >= 0 && ccNumber < 128 ? lastCcValues[(size_t)ccNumber] : -1.0f; }
     
     // ------------------------------------------------------------------------------------------------
-    // MPE mappings: map per-note MPE dimensions (slide, glide, strike) to sound parameters
-    // (per-note pressure is handled by the aftertouch modulation parameters, mod2*). Unlike MIDI CC
-    // mappings (which change the sound parameter for all notes), these are applied per voice in the audio thread.
-    
-    struct MpeMapping
-    {
-        SourceHelpers::MpeSource source = SourceHelpers::MpeSource::slide;
-        juce::Identifier parameter;
-        float minRange = 0.0f;
-        float maxRange = 1.0f;
-        float curve = 0.0f;
-        float parameterMin = 0.0f;
-        float parameterMax = 1.0f;
-        bool octaves = false;  // SourceHelpers::isOctaveScaleParameter
-    };
-    static constexpr int maxMpeMappings = 16;
-    using MpeMappings = std::array<MpeMapping, maxMpeMappings>;
-    
-    void addOrEditMpeMapping(const juce::String& uuid, const juce::String& source, const juce::String& parameterName, float minRange, float maxRange, float curve);
-    void removeMpeMapping(const juce::String& uuid);
-    void updateMpeMappingsSnapshot();  // Message thread: rebuilds the copy of the mappings used by the audio thread
-    /** Audio thread: copies the current mappings to dest. Returns the number of mappings, or -1 if the mappings are
-        being updated (in that case dest is not modified and the caller should keep using its previous copy). */
-    int copyMpeMappings(MpeMappings& dest) noexcept;
-    
-    // ------------------------------------------------------------------------------------------------
     // Modulators: internal signals (LFO, ADSR) that modulate a sound parameter independently for each voice (see
-    // SourceHelpers::ModulatorType). Like MPE mappings, the audio thread uses a copy of the modulators.
+    // SourceHelpers::ModulatorType). The audio thread uses a copy of the modulators.
     
     struct Modulator
     {
@@ -302,21 +276,24 @@ public:
                             int stepsSyncLength = SourceDefaults::stepsSyncLength, const juce::String& stepValues = {});
     void removeModulator(const juce::String& uuid);
     void updateModulatorsSnapshot();  // Message thread: rebuilds the copy of the modulators used by the audio thread
-    /** Converts the parameters of older versions (mod2CutoffAmt, mod2GainAmt, mod2PitchAmt, mod2PlayheadPos,
-        vel2CutoffAmt, vel2GainAmt) to aftertouch and velocity modulators (and removes them). */
+    /** Converts the modulation of older versions: the parameters mod2CutoffAmt, mod2GainAmt, mod2PitchAmt,
+        mod2PlayheadPos, vel2CutoffAmt and vel2GainAmt become pressure and velocity modulators (and are removed),
+        "aftertouch" modulators are renamed "pressure", and the old MPE mappings are removed (slide and glide are now
+        modulators). */
     static void convertLegacyModulationParameters(juce::ValueTree& soundState);
     /** Audio thread: copies the current modulators to dest. Returns the number of modulators, or -1 if they are being
         updated (dest is then not modified and the caller should keep using its previous copy). */
     int copyModulators(Modulators& dest) noexcept;
     bool hasModulators() const noexcept { return numModulatorsAtomic.load (std::memory_order_relaxed) > 0; }
-    /** Modulators, MPE mappings and MIDI CC mappings share this limit per sound (checked when adding new ones). */
-    static constexpr int maxModulationsPerSound = 16;
-    int getNumModulations() const;  // Number of modulators, MPE mappings and MIDI CC mappings
+    /** Maximum number of MIDI CC mappings per sound (modulators have their own limit, maxModulators). */
+    static constexpr int maxMidiCCMappings = 16;
+    int getNumModulators() const;
+    int getNumMidiCCMappings() const;
     
     /** Muted sounds keep playing (voices, modulators) but their output is not added to the mix. */
     void setMuted(bool shouldBeMuted);  // Message thread
     bool isMuted() const noexcept { return mutedFlag.load(std::memory_order_relaxed); }
-    /** Parameters that can be modulated (the same as MIDI CC and MPE mapping targets). */
+    /** Parameters that can be modulated (the same as MIDI CC mapping targets). */
     static juce::StringArray getModulatableParameterNames();
     
     // ------------------------------------------------------------------------------------------------
@@ -432,9 +409,6 @@ private:
     double scheduledForDeletionTime = 0.0;
     juce::CriticalSection samplerSoundCreateDeleteLock;
     juce::CriticalSection midiMappingCreateDeleteLock;
-    MpeMappings mpeMappings;
-    int numMpeMappings = 0;
-    juce::SpinLock mpeMappingsLock;
     std::array<float, 128> lastCcValues = makeNoCcValues();
     static std::array<float, 128> makeNoCcValues() { std::array<float, 128> values; values.fill(-1.0f); return values; }
     Modulators modulators;

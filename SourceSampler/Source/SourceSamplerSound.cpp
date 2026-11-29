@@ -358,7 +358,7 @@ SourceSound::~SourceSound ()
 
 void SourceSound::bindState ()
 {
-    convertLegacyModulationParameters(state);  // Presets made with versions before 1.1
+    convertLegacyModulationParameters(state);  // Presets made with older versions
     mutedFlag.store((bool)state.getProperty(SourceIDs::muted, false));
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::willBeDeleted, SourceDefaults::willBeDeleted);
     willBeDeleted.referTo(state, SourceIDs::willBeDeleted, nullptr);
@@ -438,8 +438,6 @@ void SourceSound::bindState ()
     
     midiCCmappings = std::make_unique<MidiCCMappingList>(state);
     
-    // Build the MPE mappings used by the audio thread from the state
-    updateMpeMappingsSnapshot();
     updateModulatorsSnapshot();
     
     // Slices of presets from versions before 1.1: numSlices 0 meant "slices from the onsets" (now the onsets become
@@ -802,11 +800,17 @@ void SourceSound::setMuted(bool shouldBeMuted){
     mutedFlag.store(shouldBeMuted);
 }
 
-int SourceSound::getNumModulations() const{
+int SourceSound::getNumModulators() const{
     int count = 0;
     for (const auto& child: state)
-        if (child.hasType(SourceIDs::MODULATOR) || child.hasType(SourceIDs::MPE_MAPPING) || child.hasType(SourceIDs::MIDI_CC_MAPPING))
-            count += 1;
+        count += child.hasType(SourceIDs::MODULATOR) ? 1 : 0;
+    return count;
+}
+
+int SourceSound::getNumMidiCCMappings() const{
+    int count = 0;
+    for (const auto& child: state)
+        count += child.hasType(SourceIDs::MIDI_CC_MAPPING) ? 1 : 0;
     return count;
 }
 
@@ -822,97 +826,14 @@ void SourceSound::addOrEditMidiMapping(juce::String uuid, int ccNumber, juce::St
         existingMapping.setProperty (SourceIDs::maxRange, juce::jlimit(0.0f, 1.0f, maxRange), nullptr);
     } else {
         // No mapping with uuid found, create a new one
-        if (getNumModulations() >= maxModulationsPerSound){
-            DBG("Maximum number of modulations reached");
+        if (getNumMidiCCMappings() >= maxMidiCCMappings){
+            DBG("Maximum number of MIDI CC mappings reached");
             return;
         }
         // TODO: move this to the MidiCCMappingList class?
         juce::ValueTree newMapping = SourceHelpers::createMidiMappingState(ccNumber, parameterName, juce::jlimit(0.0f, 1.0f, minRange), juce::jlimit(0.0f, 1.0f, maxRange));
         state.addChild(newMapping, -1, nullptr);
     }
-}
-
-void SourceSound::addOrEditMpeMapping(const juce::String& uuid, const juce::String& source, const juce::String& parameterName, float minRange, float maxRange, float curve){
-    if (SourceHelpers::mpeSourceFromName(source) == SourceHelpers::MpeSource::numSources){
-        DBG("Invalid MPE source " << source);
-        return;
-    }
-    const auto* parameterInfo = findSoundParameterInfo(parameterName);
-    if (parameterInfo == nullptr || parameterInfo->isInt){
-        DBG("Invalid parameter for MPE mapping " << parameterName);
-        return;
-    }
-    minRange = juce::jlimit(0.0f, 1.0f, minRange);
-    maxRange = juce::jlimit(0.0f, 1.0f, maxRange);
-    curve = juce::jlimit(-1.0f, 1.0f, curve);
-    juce::ValueTree existingMapping = state.getChildWithProperty(SourceIDs::uuid, uuid);
-    if (existingMapping.isValid() && existingMapping.hasType(SourceIDs::MPE_MAPPING)){
-        existingMapping.setProperty(SourceIDs::mpeSource, source, nullptr);
-        existingMapping.setProperty(SourceIDs::parameterName, parameterName, nullptr);
-        existingMapping.setProperty(SourceIDs::minRange, minRange, nullptr);
-        existingMapping.setProperty(SourceIDs::maxRange, maxRange, nullptr);
-        existingMapping.setProperty(SourceIDs::curve, curve, nullptr);
-    } else {
-        int numExisting = 0;
-        for (const auto& child: state)
-            if (child.hasType(SourceIDs::MPE_MAPPING)) numExisting += 1;
-        if (numExisting >= maxMpeMappings || getNumModulations() >= maxModulationsPerSound){
-            DBG("Maximum number of MPE mappings reached");
-            return;
-        }
-        auto newMapping = SourceHelpers::createMpeMappingState(source, parameterName, minRange, maxRange, curve);
-        if (uuid.isNotEmpty())
-            newMapping.setProperty(SourceIDs::uuid, uuid, nullptr);
-        state.addChild(newMapping, -1, nullptr);
-    }
-    updateMpeMappingsSnapshot();
-}
-
-void SourceSound::removeMpeMapping(const juce::String& uuid){
-    auto mapping = state.getChildWithProperty(SourceIDs::uuid, uuid);
-    if (mapping.isValid() && mapping.hasType(SourceIDs::MPE_MAPPING))
-        state.removeChild(mapping, nullptr);
-    updateMpeMappingsSnapshot();
-}
-
-void SourceSound::updateMpeMappingsSnapshot(){
-    // Build the new list outside the lock, then copy it while holding the lock (the audio thread only try-locks)
-    MpeMappings newMappings;
-    int numNewMappings = 0;
-    for (const auto& child: state){
-        if (!child.hasType(SourceIDs::MPE_MAPPING) || numNewMappings >= maxMpeMappings)
-            continue;
-        const auto source = SourceHelpers::mpeSourceFromName(child.getProperty(SourceIDs::mpeSource).toString());
-        const auto* parameterInfo = findSoundParameterInfo(child.getProperty(SourceIDs::parameterName).toString());
-        // Indices must match the order of the MPE_MAPPING children (the UI shows each mapping's values by index), so
-        // invalid mappings are kept without a target parameter (no effect)
-        auto& mapping = newMappings[(size_t)numNewMappings++];
-        if (source == SourceHelpers::MpeSource::numSources || parameterInfo == nullptr || parameterInfo->isInt){
-            mapping = MpeMapping();
-            mapping.parameter = juce::Identifier();
-            continue;
-        }
-        mapping.source = source;
-        mapping.parameter = parameterInfo->getIdentifier();
-        mapping.minRange = child.getProperty(SourceIDs::minRange, 0.0f);
-        mapping.maxRange = child.getProperty(SourceIDs::maxRange, 1.0f);
-        mapping.curve = child.getProperty(SourceIDs::curve, SourceDefaults::mpeCurve);
-        mapping.parameterMin = parameterInfo->minValue;
-        mapping.parameterMax = parameterInfo->maxValue;
-        mapping.octaves = SourceHelpers::isOctaveScaleParameter(parameterInfo->name);
-    }
-    const juce::SpinLock::ScopedLockType sl (mpeMappingsLock);
-    mpeMappings = newMappings;
-    numMpeMappings = numNewMappings;
-}
-
-int SourceSound::copyMpeMappings(MpeMappings& dest) noexcept{
-    const juce::SpinLock::ScopedTryLockType tl (mpeMappingsLock);
-    if (!tl.isLocked())
-        return -1;
-    for (int i = 0; i < numMpeMappings; ++i)
-        dest[(size_t)i] = mpeMappings[(size_t)i];
-    return numMpeMappings;
 }
 
 juce::StringArray SourceSound::getModulatableParameterNames(){
@@ -927,6 +848,15 @@ void SourceSound::convertLegacyModulationParameters(juce::ValueTree& soundState)
     static const juce::Identifier mod2CutoffAmt ("mod2CutoffAmt"), mod2GainAmt ("mod2GainAmt"), mod2PitchAmt ("mod2PitchAmt"),
                                   mod2PlayheadPos ("mod2PlayheadPos"), vel2CutoffAmt ("vel2CutoffAmt"), vel2GainAmt ("vel2GainAmt");
     const std::array<juce::Identifier, 6> legacy { mod2CutoffAmt, mod2GainAmt, mod2PitchAmt, mod2PlayheadPos, vel2CutoffAmt, vel2GainAmt };
+    // "aftertouch" modulators are now "pressure" modulators, and the old MPE mappings are removed (per-note slide and
+    // glide are now modulators, strike is velocity)
+    for (int i = soundState.getNumChildren() - 1; i >= 0; --i){
+        auto child = soundState.getChild(i);
+        if (child.hasType(SourceIDs::MPE_MAPPING))
+            soundState.removeChild(i, nullptr);
+        else if (child.hasType(SourceIDs::MODULATOR) && child.getProperty(SourceIDs::modulatorType).toString() == MODULATOR_TYPE_AFTERTOUCH_LEGACY)
+            child.setProperty(SourceIDs::modulatorType, MODULATOR_TYPE_PRESSURE, nullptr);
+    }
     bool hasLegacy = false;
     for (const auto& id: legacy)
         hasLegacy = hasLegacy || soundState.hasProperty(id);
@@ -934,11 +864,10 @@ void SourceSound::convertLegacyModulationParameters(juce::ValueTree& soundState)
         return;
 
     auto addModulator = [&soundState](const juce::String& type, const juce::String& parameterName, float minRange, float maxRange){
-        int numModulations = 0;
+        int numModulators = 0;
         for (const auto& child: soundState)
-            if (child.hasType(SourceIDs::MODULATOR) || child.hasType(SourceIDs::MPE_MAPPING) || child.hasType(SourceIDs::MIDI_CC_MAPPING))
-                numModulations += 1;
-        if (numModulations >= maxModulationsPerSound)
+            numModulators += child.hasType(SourceIDs::MODULATOR) ? 1 : 0;
+        if (numModulators >= maxModulators)
             return;
         soundState.addChild(SourceHelpers::createModulatorState(type, parameterName, juce::jlimit(-1.0f, 1.0f, minRange), juce::jlimit(-1.0f, 1.0f, maxRange),
                                                                 SourceDefaults::lfoWaveform, SourceDefaults::lfoRate, SourceDefaults::modAttack,
@@ -964,13 +893,13 @@ void SourceSound::convertLegacyModulationParameters(juce::ValueTree& soundState)
 
     // Aftertouch (and mod wheel)
     if (get(mod2GainAmt) != 0.0f)
-        addModulator(MODULATOR_TYPE_AFTERTOUCH, "gain", 0.0f, get(mod2GainAmt) / normalisedRange("gain"));
+        addModulator(MODULATOR_TYPE_PRESSURE, "gain", 0.0f, get(mod2GainAmt) / normalisedRange("gain"));
     if (get(mod2PitchAmt) != 0.0f)
-        addModulator(MODULATOR_TYPE_AFTERTOUCH, "pitch", 0.0f, get(mod2PitchAmt) / normalisedRange("pitch"));
+        addModulator(MODULATOR_TYPE_PRESSURE, "pitch", 0.0f, get(mod2PitchAmt) / normalisedRange("pitch"));
     if (get(mod2CutoffAmt) != 0.0f && cutoffOffset(get(mod2CutoffAmt)) != 0.0f)
-        addModulator(MODULATOR_TYPE_AFTERTOUCH, "filterCutoff", 0.0f, cutoffOffset(get(mod2CutoffAmt)));
+        addModulator(MODULATOR_TYPE_PRESSURE, "filterCutoff", 0.0f, cutoffOffset(get(mod2CutoffAmt)));
     if ((int)soundState.getProperty(SourceIDs::launchMode, 0) == LAUNCH_MODE_FREEZE)
-        addModulator(MODULATOR_TYPE_AFTERTOUCH, "playheadPosition", 0.0f, 1.0f);  // Aftertouch always moved the playhead in freeze mode
+        addModulator(MODULATOR_TYPE_PRESSURE, "playheadPosition", 0.0f, 1.0f);  // Aftertouch always moved the playhead in freeze mode
     // Velocity: the gain was multiplied by (amount * velocity + 1 - amount), from (1 - amount) to 1 (approximated in dB)
     if (get(vel2GainAmt) != 0.0f){
         const float minDb = juce::jmax(-80.0f, juce::Decibels::gainToDecibels(juce::jmax(0.0001f, 1.0f - get(vel2GainAmt))));
@@ -1022,7 +951,7 @@ void SourceSound::addOrEditModulator(const juce::String& uuid, const juce::Strin
         int numExisting = 0;
         for (const auto& child: state)
             if (child.hasType(SourceIDs::MODULATOR)) numExisting += 1;
-        if (numExisting >= maxModulators || getNumModulations() >= maxModulationsPerSound){
+        if (numExisting >= maxModulators){
             DBG("Maximum number of modulators reached");
             return;
         }

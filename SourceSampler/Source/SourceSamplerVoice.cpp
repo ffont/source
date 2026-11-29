@@ -90,8 +90,6 @@ void SourceSamplerVoice::startNote (int midiNoteNumber, float velocity, juce::Sy
         pitchBendModSemitones = 0.0;
         masterPitchBendSemitones = 0.0;
         currentPressure = mpeMode ? mpePress : 0.0f;  // MPE: pressure sent on the note's channel before the note-on
-        numParameterOverrides = 0;
-        numMpeMappings = 0;
         modulatorSampleRate = pluginSampleRate;
         resetModulators(sound);
         
@@ -154,8 +152,6 @@ void SourceSamplerVoice::updateParametersFromSourceSamplerSound(SourceSamplerSou
     // This is called at each processing block of 64 samples
     
     // NOTE: the caller must hold sound->getPlaybackDataLock()
-    updateMpeParameterOverrides(sound);
-    
     if (sound->gpi(SourceIDs::launchMode) == LAUNCH_MODE_FREEZE){
         // If in freeze mode, we "only" care about the playhead position parameter, the rest of parameters to define pitch, start/end times, etc., are not relevant
         targetPlayheadSamplePosition = getParam(sound, SourceIDs::playheadPosition) * sound->getLengthInSamples();
@@ -378,61 +374,16 @@ void SourceSamplerVoice::setMpeState (bool enabled, int perNotePitchBendRange, i
     pendingMasterPitchWheelValue = enabled ? masterPitchWheelValue : 8192;
 }
 
-float SourceSamplerVoice::getMpeSourceValue (SourceHelpers::MpeSource source) const noexcept
-{
-    switch (source)
-    {
-        case SourceHelpers::MpeSource::slide:  return mpeSlide;
-        case SourceHelpers::MpeSource::glide:  return (mpeGlide + 1.0f) * 0.5f;
-        case SourceHelpers::MpeSource::strike: return currentNoteVelocity;
-        case SourceHelpers::MpeSource::numSources: break;
-    }
-    return 0.0f;
-}
-
-void SourceSamplerVoice::updateMpeParameterOverrides (SourceSamplerSound* sound)
-{
-    // Computes the parameter values set by the sound's MPE mappings for this voice (audio thread, no allocations)
-    numParameterOverrides = 0;
-    if (!mpeMode){
-        publishedNumMpeValues.store (0, std::memory_order_release);
-        return;
-    }
-    const int numCopied = sound->getSourceSound()->copyMpeMappings (mpeMappings);
-    if (numCopied >= 0)
-        numMpeMappings = numCopied;  // Otherwise (mappings being edited) keep using the previous copy
-    for (int i = 0; i < numMpeMappings; ++i)
-    {
-        const auto& mapping = mpeMappings[(size_t) i];
-        const bool bipolar = SourceHelpers::isBipolarMpeSource (mapping.source);
-        publishedMpeValues[(size_t) i].store (juce::jmap (SourceHelpers::applyMpeCurve (getMpeSourceValue (mapping.source), mapping.curve, bipolar),
-                                                          mapping.minRange, mapping.maxRange), std::memory_order_relaxed);
-        if (mapping.parameter.isNull())
-            continue;
-        const float value = SourceHelpers::mapMpeValueToParameter (getMpeSourceValue (mapping.source), mapping.curve,
-                                                                   SourceHelpers::isBipolarMpeSource (mapping.source),
-                                                                   mapping.minRange, mapping.maxRange,
-                                                                   mapping.parameterMin, mapping.parameterMax, mapping.octaves);
-        // If several mappings target the same parameter, the last one wins
-        int index = 0;
-        while (index < numParameterOverrides && parameterOverrides[(size_t) index].first != mapping.parameter)
-            ++index;
-        parameterOverrides[(size_t) index] = { mapping.parameter, value };
-        numParameterOverrides = juce::jmax (numParameterOverrides, index + 1);
-    }
-    publishedNumMpeValues.store (numMpeMappings, std::memory_order_release);
-}
-
 void SourceSamplerVoice::aftertouchChanged(int newAftertouchValue)
 {
-    // Polyphonic aftertouch of this note (used by aftertouch modulators)
+    // Polyphonic aftertouch of this note (used by pressure modulators)
     currentPressure = juce::jlimit (0.0f, 1.0f, (float) newAftertouchValue / 127.0f);
 }
 
 
 void SourceSamplerVoice::channelPressureChanged  (int newChannelPressureValue)
 {
-    // Channel pressure (per note in MPE mode), used by aftertouch modulators
+    // Channel pressure (per note in MPE mode), used by pressure modulators
     mpePress = juce::jlimit (0.0f, 1.0f, (float) newChannelPressureValue / 127.0f);
     currentPressure = mpePress;
 }
@@ -521,10 +472,19 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
             modulatorState.phase += rate * (double) seconds;
             modulatorState.phase -= std::floor (modulatorState.phase);
         }
-        else if (modulator.type == SourceHelpers::ModulatorType::aftertouch)
+        else if (modulator.type == SourceHelpers::ModulatorType::pressure)
         {
-            // Aftertouch (per note) plus the mod wheel, as the old "Mod >" parameters did
+            // Pressure of the note (poly aftertouch, channel pressure or MPE pressure) plus the mod wheel, as the old
+            // "Mod >" parameters did
             signal = juce::jlimit (0.0f, 1.0f, currentPressure + (float) currentModWheelValue / 127.0f);
+        }
+        else if (modulator.type == SourceHelpers::ModulatorType::slide)
+        {
+            signal = mpeMode ? mpeSlide : 0.0f;  // Per-note CC74 (MPE only: no modulation otherwise)
+        }
+        else if (modulator.type == SourceHelpers::ModulatorType::glide)
+        {
+            signal = mpeMode ? mpeGlide : 0.0f;  // Per-note pitch bend, -1..1 (MPE only)
         }
         else if (modulator.type == SourceHelpers::ModulatorType::velocity)
         {
@@ -536,7 +496,10 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
             modulatorState.envelope.advance (seconds, modulator.attack, modulator.decay, modulator.sustain, modulator.release);
             publishedModulatorEnvelopes[(size_t) i].store (signal, std::memory_order_relaxed);
         }
-        modulatorState.output = juce::jmap (signal, modulator.minRange, modulator.maxRange);
+        modulatorState.output = SourceHelpers::isMpeOnlyModulatorType (modulator.type) && ! mpeMode
+                                    ? 0.0f
+                                    : SourceHelpers::modulatorOutput (signal, modulator.minRange, modulator.maxRange,
+                                                                      modulator.type == SourceHelpers::ModulatorType::glide);
         if (modulator.parameter.isNull() || modulatorState.output == 0.0f)
             continue;
         // Offsets of several modulators with the same target are added
