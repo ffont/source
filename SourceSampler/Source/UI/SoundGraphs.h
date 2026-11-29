@@ -93,6 +93,16 @@ public:
         repaint();
     }
 
+    /** SourceHelpers::FilterType (low-pass, band-pass or high-pass). */
+    void setFilterType (int newType)
+    {
+        if (newType != filterType)
+        {
+            filterType = newType;
+            repaint();
+        }
+    }
+
     void setValues (float newCutoff, float newResonance)
     {
         if (dragging || (newCutoff == cutoff && newResonance == resonance))
@@ -178,7 +188,7 @@ public:
         for (int i = 0; i < numPoints; ++i)
         {
             const float x = plot.getX() + plot.getWidth() * (float) i / (float) (numPoints - 1);
-            const double magnitude = SourceHelpers::ladderFilterMagnitude (frequencyForX (x), cutoff, resonance, displaySampleRate);
+            const double magnitude = SourceHelpers::ladderFilterMagnitude (frequencyForX (x), cutoff, resonance, displaySampleRate, filterType);
             const float y = yForDb ((float) juce::Decibels::gainToDecibels (magnitude, (double) minDb - 6.0));
             if (i == 0)
                 curve.startNewSubPath (x, y);
@@ -269,9 +279,9 @@ private:
     }
 
     /** Level of the response at the cutoff frequency (it grows with the resonance). */
-    static float peakDb (float cutoffHz, float res)
+    float peakDb (float cutoffHz, float res) const
     {
-        return (float) juce::Decibels::gainToDecibels (SourceHelpers::ladderFilterMagnitude (cutoffHz, cutoffHz, res, displaySampleRate), -100.0);
+        return (float) juce::Decibels::gainToDecibels (SourceHelpers::ladderFilterMagnitude (cutoffHz, cutoffHz, res, displaySampleRate, filterType), -100.0);
     }
 
     /** The point is on the curve, at the cutoff frequency. */
@@ -296,6 +306,7 @@ private:
     static constexpr float spectrumFloorDb = -90.0f;
     std::vector<Spectrum> spectra;
     juce::Colour accentColour = SourceColours::accent;
+    int filterType = SourceHelpers::filterTypeLowPass;
     static constexpr double displaySampleRate = 48000.0;
     float cutoff = defaultCutoff, resonance = 0.0f;
     bool dragging = false;

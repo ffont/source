@@ -295,6 +295,13 @@ void SourceSamplerVoice::updateParametersFromSourceSamplerSound(SourceSamplerSou
     float computedCutoff = (1.0 - getParam(sound, SourceIDs::filterKeyboardTracking)) * filterCutoff + getParam(sound, SourceIDs::filterKeyboardTracking) * filterCutoff * std::pow(2.0f, (float)(getCurrentlyPlayingNote() - sound->getMidiRootNote()) / 12.0f) + // Base cutoff and kb tracking
                            filterADSRMod; // ADSR mod (velocity and aftertouch are modulators that act on the cutoff parameter)
     auto& filter = processorChain.get<filterIndex>();
+    // Filter type (setMode resets the filter, so only when it changes)
+    const int filterType = sound->gpi (SourceIDs::filterType);
+    if (filterType != currentFilterType)
+    {
+        filter.setMode (SourceHelpers::ladderFilterModeForType (filterType));
+        currentFilterType = filterType;
+    }
     filter.setCutoffFrequencyHz (juce::jmax(0.001f, computedCutoff));
     filter.setResonance (filterRessonance);
     

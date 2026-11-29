@@ -379,6 +379,7 @@ private:
     juce::CachedValue<float> freezePlayheadSpeed;
     juce::CachedValue<float> filterCutoff;
     juce::CachedValue<float> filterRessonance;
+    juce::CachedValue<int> filterType;
     juce::CachedValue<float> filterKeyboardTracking;
     juce::CachedValue<float> filterAttack;
     juce::CachedValue<float> filterDecay;

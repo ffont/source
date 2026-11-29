@@ -11,6 +11,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "FreesoundAuth.h"
 #include <array>
 #include "helpers_source.h"
 #include "FreesoundAPI.h"
@@ -252,6 +253,16 @@ public:
     /** Proportion (0..1, can exceed 1 when overloaded) of the time available for each audio block that the sampler
         takes to process it (smoothed). Any thread. */
     double getCpuLoad() const { return processLoad.getLoadAsProportion(); }
+
+    /** Freesound login (see FreesoundAuth.h). */
+    static bool isFreesoundLoginConfigured();
+    static juce::String getFreesoundAuthorizeURL();
+    bool isLoggedInToFreesound() const { return freesoundOauthAccessToken.get().isNotEmpty(); }
+    /** The state to save in sessions and plugin states: without the Freesound account (it is in the global settings file). */
+    juce::ValueTree getStateToSave() const;
+    static const juce::Array<juce::Identifier>& getFreesoundAccountProperties();
+    /** Sets the tokens and the username as a successful login does (message thread; also used by the tests). */
+    void setFreesoundLogin (const FreesoundAuth::Tokens& tokens, const juce::String& username);
     bool isQueryingSounds() const noexcept { return isQuerying.load(); }
     int getLastReceivedMidiNote() const noexcept { return lastReceivedMIDINoteNumber.load(); }
     int getLastReceivedMidiCC() const noexcept { return lastReceivedMIDIControllerNumber.load(); }
@@ -302,6 +313,16 @@ private:
     juce::CachedValue<int> globalMidiInChannel;
     juce::CachedValue<int> midiOutForwardsMidiIn;
     juce::CachedValue<juce::String> useOriginalFilesPreference;
+    // Freesound login (see FreesoundAuth.h). The access token is in the state (freesoundOauthAccessToken, used for
+    // downloads); the refresh token only in the global settings file. The UI shows the username and the status.
+    juce::CachedValue<juce::String> freesoundUsername, freesoundLoginStatus;
+    juce::String freesoundRefreshToken;
+    juce::int64 freesoundTokenExpiresAt = 0;
+    bool freesoundRequestInProgress = false;
+    double lastFreesoundTokenCheckTime = 0.0;
+    void loginToFreesound (const juce::String& pastedCode);
+    void refreshFreesoundTokens();
+    void logoutFromFreesound();
     juce::CachedValue<juce::String> freesoundOauthAccessToken;
     juce::CachedValue<bool> mpeEnabled;
     juce::CachedValue<int> mpePitchBendRange;

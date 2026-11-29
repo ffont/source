@@ -3,7 +3,8 @@
 
     SettingsPanel.h
 
-    "Settings" tab: MIDI settings (global MIDI input channel, MPE input),
+    "Settings" tab: MIDI settings (global MIDI input channel, MPE input), the
+    Freesound account (login and full quality sounds),
     the audio and MIDI device settings of the standalone app (the same as the
     "Audio/MIDI Settings" window of the desktop standalone app, which can't be
     opened on iPad; including the "Bluetooth MIDI" button) and the Ableton Link /
@@ -16,6 +17,7 @@
 
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
+#include "SourceSampler.h"
 #if SOURCE_LINK
  #include "SourceLink.h"
 #endif
@@ -93,6 +95,111 @@ private:
     juce::ComboBox channelCombo;
     juce::ToggleButton mpeToggle { "MPE input" };
     juce::Slider bendSlider;
+};
+
+
+/** Freesound account: logging in (OAuth, see FreesoundAuth.h) and the preference for full quality sounds (the original
+    files instead of the previews, only possible when logged in). */
+class FreesoundSettingsCard : public CardComponent
+{
+public:
+    explicit FreesoundSettingsCard (SourceActionSender actionSender) : CardComponent ("Freesound account"), actions (std::move (actionSender))
+    {
+        statusLabel.setColour (juce::Label::textColourId, SourceColours::dimText);
+        addAndMakeVisible (statusLabel);
+
+        loginButton.setTooltip ("Opens Freesound in the browser to allow SOURCE to use your account; then paste the code it shows below");
+        loginButton.onClick = [] { juce::URL (SourceSampler::getFreesoundAuthorizeURL()).launchInDefaultBrowser(); };
+        addAndMakeVisible (loginButton);
+        codeEditor.setTextToShowWhenEmpty ("Paste the code from Freesound", SourceColours::dimText);
+        codeEditor.onReturnKey = [this] { sendCode(); };
+        addAndMakeVisible (codeEditor);
+        connectButton.onClick = [this] { sendCode(); };
+        addAndMakeVisible (connectButton);
+        logoutButton.onClick = [this] { actions.send (ACTION_FREESOUND_LOGOUT); };
+        addAndMakeVisible (logoutButton);
+
+        fullQualityToggle.setTooltip ("Download the original files of the sounds (up to 15 MB, larger ones use the preview) instead of the "
+                                      "previews (lower quality MP3s). Needs a Freesound login. Applies to sounds downloaded from now on");
+        fullQualityToggle.onClick = [this]
+        {
+            actions.send (ACTION_SET_USE_ORIGINAL_FILES_PREFERENCE, { fullQualityToggle.getToggleState() ? USE_ORIGINAL_FILES_ONLY_SHORT : USE_ORIGINAL_FILES_NEVER });
+        };
+        addAndMakeVisible (fullQualityToggle);
+    }
+
+    static constexpr int preferredHeight = 26 + 16 + 3 * 30;
+
+    void updateFromState (const juce::ValueTree& state)
+    {
+        const bool configured = SourceSampler::isFreesoundLoginConfigured();
+        const bool loggedIn = state.getProperty (SourceIDs::freesoundOauthAccessToken).toString().isNotEmpty();
+        const auto username = state.getProperty (SourceIDs::freesoundUsername).toString();
+        const auto status = state.getProperty (SourceIDs::freesoundLoginStatus).toString();
+        juce::String text;
+        if (status.isNotEmpty())
+            text = status;
+        else if (loggedIn)
+            text = "Logged in as " + (username.isNotEmpty() ? username : juce::String ("(unknown user)"));
+        else if (! configured)
+            text = "Logging in is not available in this build (no Freesound client ID)";
+        else
+            text = "Not logged in. Log in to download full quality sounds";
+        statusLabel.setText (text, juce::dontSendNotification);
+        statusLabel.setColour (juce::Label::textColourId, status.startsWith ("Login failed") || status.contains ("expired") ? SourceColours::warning
+                                                          : loggedIn ? SourceColours::text : SourceColours::dimText);
+
+        const bool showLogin = ! loggedIn && configured;
+        if (showLogin != loginButton.isVisible() || loggedIn != logoutButton.isVisible())
+        {
+            for (juce::Component* c : { (juce::Component*) &loginButton, (juce::Component*) &codeEditor, (juce::Component*) &connectButton })
+                c->setVisible (showLogin);
+            logoutButton.setVisible (loggedIn);
+            if (loggedIn)
+                codeEditor.clear();
+            resized();
+        }
+        const auto preference = state.getProperty (SourceIDs::useOriginalFilesPreference).toString();
+        fullQualityToggle.setEnabled (loggedIn);
+        fullQualityToggle.setToggleState (loggedIn && preference != USE_ORIGINAL_FILES_NEVER, juce::dontSendNotification);
+    }
+
+    void resized() override
+    {
+        auto c = getContentBounds();
+        auto row = c.removeFromTop (26);
+        if (logoutButton.isVisible())
+            logoutButton.setBounds (row.removeFromRight (90).withSizeKeepingCentre (90, 24));
+        statusLabel.setBounds (row);
+        c.removeFromTop (4);
+        if (logoutButton.isVisible())
+        {
+            // Logged in: the login controls are hidden, the toggle goes right below the status
+            fullQualityToggle.setBounds (c.removeFromTop (26));
+            return;
+        }
+        row = c.removeFromTop (26);
+        loginButton.setBounds (row.removeFromLeft (juce::jmin (180, row.getWidth() / 3)).withSizeKeepingCentre (juce::jmin (180, row.getWidth() / 3), 24));
+        row.removeFromLeft (8);
+        connectButton.setBounds (row.removeFromRight (90).withSizeKeepingCentre (90, 24));
+        row.removeFromRight (6);
+        codeEditor.setBounds (row.withSizeKeepingCentre (row.getWidth(), 24));
+        c.removeFromTop (4);
+        fullQualityToggle.setBounds (c.removeFromTop (26));
+    }
+
+private:
+    void sendCode()
+    {
+        if (codeEditor.getText().trim().isNotEmpty())
+            actions.send (ACTION_FREESOUND_LOGIN, { codeEditor.getText().trim() });
+    }
+
+    SourceActionSender actions;
+    juce::Label statusLabel;
+    juce::TextButton loginButton { "Log in to Freesound..." }, connectButton { "Connect" }, logoutButton { "Log out" };
+    juce::TextEditor codeEditor;
+    juce::ToggleButton fullQualityToggle { "Prefer full quality sounds" };
 };
 
 
@@ -195,9 +302,10 @@ public:
     /** deviceManager is the standalone app's device manager (nullptr in plugins: there are no device settings then).
         saveSettings is called when the device settings change (so they are restored the next time the app is opened). */
     SettingsPanel (SourceActionSender actionSender, juce::AudioDeviceManager* manager, int maxNumOutputChannels, std::function<void()> saveSettings)
-        : deviceManager (manager), onSettingsChanged (std::move (saveSettings)), midiCard (std::move (actionSender))
+        : deviceManager (manager), onSettingsChanged (std::move (saveSettings)), midiCard (actionSender), freesoundCard (actionSender)
     {
         addAndMakeVisible (midiCard);
+        addAndMakeVisible (freesoundCard);
         if (deviceManager != nullptr)
         {
             selector = std::make_unique<juce::AudioDeviceSelectorComponent> (*deviceManager,
@@ -221,7 +329,11 @@ public:
             deviceManager->removeChangeListener (this);
     }
 
-    void updateFromState (const juce::ValueTree& state) { midiCard.updateFromState (state); }
+    void updateFromState (const juce::ValueTree& state)
+    {
+        midiCard.updateFromState (state);
+        freesoundCard.updateFromState (state);
+    }
 
    #if SOURCE_LINK
     /** Shows the Ableton Link settings below the other settings. */
@@ -242,6 +354,8 @@ public:
         // A centred column (the device selector is laid out for widths around 500 px)
         auto column = getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth(), 640), getHeight());
         midiCard.setBounds (column.removeFromTop (MidiSettingsCard::preferredHeight));
+        column.removeFromTop (8);
+        freesoundCard.setBounds (column.removeFromTop (FreesoundSettingsCard::preferredHeight));
         column.removeFromTop (8);
        #if SOURCE_LINK
         if (linkCard != nullptr)
@@ -269,6 +383,7 @@ private:
     juce::AudioDeviceManager* deviceManager = nullptr;
     std::function<void()> onSettingsChanged;
     MidiSettingsCard midiCard;
+    FreesoundSettingsCard freesoundCard;
     CardComponent deviceCard { "Audio & MIDI devices" };
     juce::Viewport viewport;
     std::unique_ptr<juce::AudioDeviceSelectorComponent> selector;

@@ -30,6 +30,8 @@ set(SOURCE_IOS_APP_GROUP "group.ffont.source" CACHE STRING
     "iOS app group shared by the standalone app and the AUv3 (holds sounds and presets). Must belong to your development team")
 set(SOURCE_FREESOUND_API_KEY "" CACHE STRING
     "Freesound API key. If empty, Source/api_key.h is used (copy it from Source/api_key.example.h)")
+set(SOURCE_FREESOUND_CLIENT_ID "" CACHE STRING
+    "Client ID of the Freesound API application (to log in to Freesound). If empty, Source/api_key.h can define it")
 
 # ------------------------------------------------------------------------------
 # JUCE
@@ -72,6 +74,9 @@ set(SOURCE_COMMON_DEFINITIONS
     USING_DIRECT_COMMUNICATION_METHOD=1
     USE_WS_SERVER=0)
 
+if(SOURCE_FREESOUND_CLIENT_ID)
+    list(APPEND SOURCE_COMMON_DEFINITIONS FREESOUND_CLIENT_ID="${SOURCE_FREESOUND_CLIENT_ID}")
+endif()
 if(SOURCE_FREESOUND_API_KEY)
     list(APPEND SOURCE_COMMON_DEFINITIONS FREESOUND_API_KEY="${SOURCE_FREESOUND_API_KEY}")
 elseif(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Source/api_key.h)

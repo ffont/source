@@ -437,6 +437,7 @@ static juce::StringArray getChoicesForParameter (const SoundParameterInfo& info)
     const juce::String name (info.name);
     if (name == "launchMode")      return { "Gate", "Loop", "Loop ping-pong", "Trigger", "Freeze" };
     if (name == "noteMappingMode") return { "Pitch", "Slice", "Pitch & slice", "Repeat" };
+    if (name == "filterType")      return { "Low-pass", "Band-pass", "High-pass" };
     if (name == "midiChannel")
     {
         juce::StringArray channels { "Global" };
@@ -454,7 +455,7 @@ static juce::String getDisplayNameForParameter (const juce::String& name)
         { "loopStartPosition", "Loop start" }, { "loopEndPosition", "Loop end" }, { "loopXFadeNSamples", "X-fade" },
         { "reverse", "Reverse" }, { "noteMappingMode", "Note mapping" }, { "numSlices", "Num slices" },
         { "playheadPosition", "Playhead" }, { "freezePlayheadSpeed", "Freeze speed" }, { "filterCutoff", "Cutoff" },
-        { "filterRessonance", "Resonance" }, { "filterKeyboardTracking", "KB tracking" }, { "filterAttack", "Attack" },
+        { "filterRessonance", "Resonance" }, { "filterType", "Type" }, { "filterKeyboardTracking", "KB tracking" }, { "filterAttack", "Attack" },
         { "filterDecay", "Decay" }, { "filterSustain", "Sustain" }, { "filterRelease", "Release" },
         { "filterADSR2CutoffAmt", "Env amount" }, { "gain", "Gain (dB)" }, { "attack", "Attack" }, { "decay", "Decay" },
         { "sustain", "Sustain" }, { "release", "Release" }, { "pan", "Pan" }, { "pitch", "Pitch (st)" },
@@ -1532,7 +1533,7 @@ namespace
             { "Playback",  { "launchMode", "reverse", "startPosition", "endPosition", "loopStartPosition", "loopEndPosition", "loopXFadeNSamples",
                              "playheadPosition", "freezePlayheadSpeed", "noteMappingMode", "numSlices" } },
             { "Pitch",     { "pitch", "pitchShift", "pitchBendRangeUp", "pitchBendRangeDown", "timeStretch" } },
-            { "Filter",    { "filterCutoff", "filterRessonance", "filterKeyboardTracking", "filterAttack", "filterDecay", "filterSustain", "filterRelease", "filterADSR2CutoffAmt" } },
+            { "Filter",    { "filterType", "filterCutoff", "filterRessonance", "filterKeyboardTracking", "filterAttack", "filterDecay", "filterSustain", "filterRelease", "filterADSR2CutoffAmt" } },
             { "Amplitude", { "gain", "pan", "attack", "decay", "sustain", "release", "velSensitivity" } },
         };
         return groups;
@@ -1974,6 +1975,7 @@ void SoundEditorComponent::updateGraphs (const juce::ValueTree& soundState)
         return soundState.isValid() ? (float) soundState.getProperty (name, defaultValue) : defaultValue;
     };
     filterGraph.setValues (get ("filterCutoff"), get ("filterRessonance"));
+    filterGraph.setFilterType (juce::roundToInt (get ("filterType")));
     amplitudeEnvelopeGraph.setValues (get ("attack"), get ("decay"), get ("sustain"), get ("release"));
     filterEnvelopeGraph.setValues (get ("filterAttack"), get ("filterDecay"), get ("filterSustain"), get ("filterRelease"));
 }

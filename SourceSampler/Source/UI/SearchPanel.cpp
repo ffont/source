@@ -92,7 +92,8 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     setupLabel (licenseLabel, "License", searchCard);
     licenseCombo.addItem ("Any license", 1);
     licenseCombo.addItem ("CC0 only", 2);
-    licenseCombo.addItem ("CC0 or Attribution", 3);
+    licenseCombo.addItem ("Free Cultural Works", 3);
+    licenseCombo.setTooltip ("License of the sounds. Free Cultural Works: CC0 and Attribution (CC BY), which allow any use, including commercial");
     licenseCombo.addItem ("No NonCommercial", 4);
     licenseCombo.setSelectedId ((int) lastOptions.license + 1, juce::dontSendNotification);
     searchCard.addAndMakeVisible (licenseCombo);

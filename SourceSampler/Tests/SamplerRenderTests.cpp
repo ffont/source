@@ -218,6 +218,24 @@ public:
             }
         }
 
+        beginTest ("The filter type changes the filter of the voices (high-pass removes a low sine)");
+        {
+            float levels[3] = {};
+            for (int type = 0; type < 3; ++type)
+            {
+                Fixture f;
+                auto* sound = f.addSound (f.sineFile, 60);
+                expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+                sound->setParameterByNameInt (SourceIDs::filterType, type);
+                sound->setParameterByNameFloat (SourceIDs::filterCutoff, 8000.0f, false);
+                f.render (noteOn (60), 4);
+                levels[type] = TestUtils::rms (f.render ({}, 8));
+            }
+            expectGreaterThan (levels[0], 0.05f, "Low-pass at 8 kHz keeps a 441 Hz sine");
+            expectLessThan (levels[2], levels[0] * 0.1f, "High-pass at 8 kHz removes it");
+            expectLessThan (levels[1], levels[0] * 0.5f, "Band-pass at 8 kHz reduces it");
+        }
+
         beginTest ("Trigger mode keeps playing after note off");
         {
             Fixture f;

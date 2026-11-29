@@ -363,7 +363,8 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     setupLabel (queryLicenseLabel, "License", querySoundsCard);
     queryLicenseCombo.addItem ("Any license", 1);
     queryLicenseCombo.addItem ("CC0 only", 2);
-    queryLicenseCombo.addItem ("CC0 or Attribution", 3);
+    queryLicenseCombo.addItem ("Free Cultural Works", 3);
+    queryLicenseCombo.setTooltip ("License of the sounds. Free Cultural Works: CC0 and Attribution (CC BY), which allow any use, including commercial");
     queryLicenseCombo.addItem ("No NonCommercial", 4);
     queryLicenseCombo.setSelectedId (1, juce::dontSendNotification);
     querySoundsCard.addAndMakeVisible (queryLicenseCombo);
@@ -904,7 +905,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     const int keyboardHeight = 64;
    #endif
     keyboard.setBounds (b.removeFromBottom (keyboardHeight));
-    keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 3));
+    keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 2));  // Room for keys with several sounds (stacked bands)
     {
         // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
         // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes

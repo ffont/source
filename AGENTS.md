@@ -43,7 +43,7 @@ controller, Python bindings): `elk_platform/`, `SourceShepherdPush2Controller/`,
 
 ```
 git submodule update --init --recursive
-cp SourceSampler/Source/api_key.example.h SourceSampler/Source/api_key.h   # add a Freesound API key (gitignored)
+cp SourceSampler/Source/api_key.example.h SourceSampler/Source/api_key.h   # Freesound API key and client ID (gitignored)
 
 cd SourceSampler
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug          # once

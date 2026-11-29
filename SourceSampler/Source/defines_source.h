@@ -114,6 +114,8 @@
 #define ACTION_PLAY_SOUND_FILE_FROM_PATH "/play_sound_from_path"
 #define ACTION_SET_USE_ORIGINAL_FILES_PREFERENCE "/set_use_original_files"
 #define ACTION_SET_FREESOUND_OAUTH_TOKEN "/set_oauth_token"
+#define ACTION_FREESOUND_LOGIN "/freesound_login"    // code: logs in to Freesound with an OAuth authorization code (or the URL that contains it)
+#define ACTION_FREESOUND_LOGOUT "/freesound_logout"  // forgets the Freesound tokens
 #define ACTION_SET_GLOBAL_MIDI_IN_CHANNEL "/set_midi_in_channel"
 #define ACTION_NOTE_ON "/note_on"
 #define ACTION_NOTE_OFF "/note_off"
@@ -199,7 +201,8 @@
 #define NOTE_MAPPING_TYPE_CONTIGUOUS 0  // Don't confuse note mapping type with note mapping mode. I know, naming should improve...
 #define NOTE_MAPPING_TYPE_INTERLEAVED 1
 #define NOTE_MAPPING_INTERLEAVED_ROOT_NOTE 36 // C2 (the note from which sounds start being mapped (also in backwards direction)
-#define NOTE_MAPPING_TYPE_ALL 2  // Map all notes to "all" sounds
+#define NOTE_MAPPING_TYPE_ALL 2  // Map all notes to "all" sounds (each sound on its own MIDI channel, 1-16)
+#define NOTE_MAPPING_TYPE_ALL_LAYERED 3  // Map all notes to all sounds, on the same channel (every note plays all the sounds)
 
 #define USE_ORIGINAL_FILES_NEVER "never"
 #define USE_ORIGINAL_FILES_ONLY_SHORT "onlyShort"
@@ -252,6 +255,7 @@ inline float playheadPosition = 0.0f;
 inline float freezePlayheadSpeed = 100.0f;
 inline float filterCutoff = 20000.0f;
 inline float filterRessonance = 0.0f;
+inline int filterType = 0;
 inline float filterKeyboardTracking = 0.0f;
 inline float filterAttack = 0.01f;
 inline float filterDecay = 0.0f;
@@ -367,6 +371,10 @@ DECLARE_ID (globalMidiInChannel)
 DECLARE_ID (numVoices)
 DECLARE_ID (useOriginalFilesPreference)
 DECLARE_ID (freesoundOauthAccessToken)
+DECLARE_ID (freesoundRefreshToken)
+DECLARE_ID (freesoundTokenExpiresAt)
+DECLARE_ID (freesoundUsername)
+DECLARE_ID (freesoundLoginStatus)
 
 DECLARE_ID (sourceDataLocation)
 DECLARE_ID (soundsDownloadLocation)
@@ -427,6 +435,7 @@ DECLARE_ID (playheadPosition)
 DECLARE_ID (freezePlayheadSpeed)
 DECLARE_ID (filterCutoff)
 DECLARE_ID (filterRessonance)
+DECLARE_ID (filterType)
 DECLARE_ID (filterKeyboardTracking)
 DECLARE_ID (filterAttack)
 DECLARE_ID (filterDecay)
