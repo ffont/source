@@ -224,7 +224,7 @@ juce::AudioProcessorEditor* SourceSamplerAudioProcessor::createEditor()
 void SourceSamplerAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     // Save current state information to memory block
-    std::unique_ptr<juce::XmlElement> xml ( source.state.createXml());
+    std::unique_ptr<juce::XmlElement> xml ( source.getStateToSave().createXml());
     if (xml != nullptr)
         copyXmlToBinary (*xml, destData);
 }

@@ -258,6 +258,9 @@ public:
     static bool isFreesoundLoginConfigured();
     static juce::String getFreesoundAuthorizeURL();
     bool isLoggedInToFreesound() const { return freesoundOauthAccessToken.get().isNotEmpty(); }
+    /** The state to save in sessions and plugin states: without the Freesound account (it is in the global settings file). */
+    juce::ValueTree getStateToSave() const;
+    static const juce::Array<juce::Identifier>& getFreesoundAccountProperties();
     /** Sets the tokens and the username as a successful login does (message thread; also used by the tests). */
     void setFreesoundLogin (const FreesoundAuth::Tokens& tokens, const juce::String& username);
     bool isQueryingSounds() const noexcept { return isQuerying.load(); }

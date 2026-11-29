@@ -562,9 +562,15 @@ void SourceSampler::loadPresetFromStateInformation (juce::ValueTree _state)
         removeAllSounds();
     }
     
-    // Load new state informaiton to the state
+    // Load new state informaiton to the state. The Freesound account (login) comes from the global settings file, not
+    // from saved states (which don't have it, and old ones could have an old token)
     DBG("Loading state...");
+    juce::NamedValueSet account;
+    for (const auto& id : getFreesoundAccountProperties())
+        account.set(id, state.getProperty(id));
     state.copyPropertiesAndChildrenFrom(_state, nullptr);
+    for (const auto& id : getFreesoundAccountProperties())
+        state.setProperty(id, account[id], nullptr);
     
     // Trigger bind state again to re-create sounds and the rest
     bindState();
@@ -573,6 +579,21 @@ void SourceSampler::loadPresetFromStateInformation (juce::ValueTree _state)
     updateReverbParameters();
     sampler.setSamplerVoices(numVoices);
     setGlobalMidiInChannel(globalMidiInChannel);
+}
+
+const juce::Array<juce::Identifier>& SourceSampler::getFreesoundAccountProperties()
+{
+    static const juce::Array<juce::Identifier> ids { SourceIDs::freesoundOauthAccessToken, SourceIDs::freesoundUsername, SourceIDs::freesoundLoginStatus };
+    return ids;
+}
+
+juce::ValueTree SourceSampler::getStateToSave() const
+{
+    // The state without the Freesound account (sessions and plugin states can end up in shared project files)
+    auto copy = state.createCopy();
+    for (const auto& id : getFreesoundAccountProperties())
+        copy.removeProperty(id, nullptr);
+    return copy;
 }
 
 void SourceSampler::enableSessionAutosave (const juce::File& file)
@@ -658,7 +679,7 @@ void SourceSampler::saveSessionNow()
     sessionNeedsSaving = false;
     if (sessionAutosaveFile == juce::File())
         return;
-    if (auto xml = state.createXml())
+    if (auto xml = getStateToSave().createXml())
         xml->writeTo(sessionAutosaveFile);  // Writes to a temporary file first, then replaces the target
 }
 

@@ -148,8 +148,17 @@ public:
             {
                 SourceSampler sampler (folder.folder);  // A new session: the login is remembered
                 expect (sampler.isLoggedInToFreesound());
+                // Saved states don't have the account, and loading one (e.g. a session saved before) keeps the login
+                const auto saved = sampler.getStateToSave();
+                expect (! saved.hasProperty (SourceIDs::freesoundOauthAccessToken));
+                auto oldState = saved.createCopy();
+                oldState.setProperty (SourceIDs::freesoundOauthAccessToken, "OLD", nullptr);
+                sampler.loadPresetFromStateInformation (oldState);
+                expectEquals (sampler.state.getProperty (SourceIDs::freesoundOauthAccessToken).toString(), juce::String ("ACCESS"));
                 expectEquals (sampler.state.getProperty (SourceIDs::freesoundUsername).toString(), juce::String ("alice"));
                 sampler.actionListenerCallback (SourceHelpers::serializeAction (ACTION_FREESOUND_LOGOUT, {}));
+                expect (! sampler.isLoggedInToFreesound());
+                sampler.loadPresetFromStateInformation (oldState);  // A session saved while logged in doesn't log in again
                 expect (! sampler.isLoggedInToFreesound());
             }
             {
