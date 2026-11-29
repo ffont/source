@@ -891,13 +891,15 @@ void SourceSound::convertLegacyModulationParameters(juce::ValueTree& soundState)
     };
     auto get = [&soundState](const juce::Identifier& id){ return (float)soundState.getProperty(id, 0.0f); };
 
-    // Aftertouch (and mod wheel)
-    if (get(mod2GainAmt) != 0.0f)
-        addModulator(MODULATOR_TYPE_PRESSURE, "gain", 0.0f, get(mod2GainAmt) / normalisedRange("gain"));
-    if (get(mod2PitchAmt) != 0.0f)
-        addModulator(MODULATOR_TYPE_PRESSURE, "pitch", 0.0f, get(mod2PitchAmt) / normalisedRange("pitch"));
-    if (get(mod2CutoffAmt) != 0.0f && cutoffOffset(get(mod2CutoffAmt)) != 0.0f)
-        addModulator(MODULATOR_TYPE_PRESSURE, "filterCutoff", 0.0f, cutoffOffset(get(mod2CutoffAmt)));
+    // "Mod >" parameters responded to aftertouch and the mod wheel: a pressure and a mod wheel modulator for each
+    for (const auto* type: { MODULATOR_TYPE_PRESSURE, MODULATOR_TYPE_MOD_WHEEL }){
+        if (get(mod2GainAmt) != 0.0f)
+            addModulator(type, "gain", 0.0f, get(mod2GainAmt) / normalisedRange("gain"));
+        if (get(mod2PitchAmt) != 0.0f)
+            addModulator(type, "pitch", 0.0f, get(mod2PitchAmt) / normalisedRange("pitch"));
+        if (get(mod2CutoffAmt) != 0.0f && cutoffOffset(get(mod2CutoffAmt)) != 0.0f)
+            addModulator(type, "filterCutoff", 0.0f, cutoffOffset(get(mod2CutoffAmt)));
+    }
     if ((int)soundState.getProperty(SourceIDs::launchMode, 0) == LAUNCH_MODE_FREEZE)
         addModulator(MODULATOR_TYPE_PRESSURE, "playheadPosition", 0.0f, 1.0f);  // Aftertouch always moved the playhead in freeze mode
     // Velocity: the gain was multiplied by (amount * velocity + 1 - amount), from (1 - amount) to 1 (approximated in dB)

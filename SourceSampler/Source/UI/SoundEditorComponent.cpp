@@ -945,8 +945,8 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
     kind = SourceIDs::MODULATOR;
     const bool isLfo = type == SourceHelpers::ModulatorType::lfo;
     // Pressure: poly aftertouch, channel pressure or MPE pressure. Velocity is also the MPE "strike".
-    const char* typeNames[] = { "LFO", "ADSR", "Steps", "Pressure", "Velocity", "Slide (MPE only)", "Glide (MPE only)" };
-    typeLabel.setText (typeNames[juce::jlimit (0, 6, (int) type)], juce::dontSendNotification);
+    const char* typeNames[] = { "LFO", "ADSR", "Steps", "Pressure", "Velocity", "Slide (MPE only)", "Glide (MPE only)", "Mod wheel" };
+    typeLabel.setText (typeNames[juce::jlimit (0, 7, (int) type)], juce::dontSendNotification);
     typeLabel.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
     typeLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     addAndMakeVisible (typeLabel);
@@ -1220,11 +1220,13 @@ ModulatorsComponent::ModulatorsComponent (SourceActionSender actionSender) : act
     addVelocityButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::velocity); };
     addSlideButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::slide); };
     addGlideButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::glide); };
-    addPressureButton.setTooltip ("Modulate a parameter with the pressure of each note (polyphonic aftertouch, channel pressure or MPE pressure) plus the mod wheel");
+    addModWheelButton.onClick = [this] { addModulator (SourceHelpers::ModulatorType::modWheel); };
+    addModWheelButton.setTooltip ("Modulate a parameter with the mod wheel (CC1)");
+    addPressureButton.setTooltip ("Modulate a parameter with the pressure of each note (polyphonic aftertouch, channel pressure or MPE pressure)");
     addVelocityButton.setTooltip ("Modulate a parameter with the velocity of each note (also the MPE strike)");
     addSlideButton.setTooltip ("Modulate a parameter with the MPE slide of each note (per-note CC74). Needs MPE input (Settings tab)");
     addGlideButton.setTooltip ("Modulate a parameter with the MPE glide of each note (per-note pitch bend: min when bent down, 0 at the centre, max when bent up). Needs MPE input (Settings tab)");
-    for (auto* button : { &addPressureButton, &addVelocityButton, &addSlideButton, &addGlideButton })
+    for (auto* button : { &addPressureButton, &addVelocityButton, &addModWheelButton, &addSlideButton, &addGlideButton })
         addAndMakeVisible (button);
     addStepsButton.setTooltip ("Add a sequence of steps (cycled at a rate or synced to the tempo; restarts with each note)");
     addAndMakeVisible (addStepsButton);

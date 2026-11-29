@@ -509,7 +509,7 @@ public:
             for (const auto& child : soundState)
                 if (child.hasType (SourceIDs::MODULATOR))
                     modulators.push_back (child);
-            expectEquals ((int) modulators.size(), 3, "Only parameters that were not 0");
+            expectEquals ((int) modulators.size(), 5, "Only parameters that were not 0 (Mod: pressure and mod wheel)");
             auto find = [&modulators] (const juce::String& type, const juce::String& parameter)
             {
                 for (const auto& m : modulators)
@@ -519,6 +519,8 @@ public:
             };
             auto gain = find (MODULATOR_TYPE_PRESSURE, "gain");
             expect (gain.isValid());
+            expect (find (MODULATOR_TYPE_MOD_WHEEL, "gain").isValid(), "The old Mod parameters also responded to the mod wheel");
+            expect (find (MODULATOR_TYPE_MOD_WHEEL, "filterCutoff").isValid());
             expectWithinAbsoluteError ((float) gain.getProperty (SourceIDs::maxRange), 6.0f / 92.0f, 1.0e-4f);
             auto cutoff = find (MODULATOR_TYPE_PRESSURE, "filterCutoff");
             expect (cutoff.isValid());
@@ -535,10 +537,10 @@ public:
             int numAfter = 0;
             for (const auto& child : soundState)
                 numAfter += child.hasType (SourceIDs::MODULATOR) ? 1 : 0;
-            expectEquals (numAfter, 3, "Converting again does nothing");
+            expectEquals (numAfter, 5, "Converting again does nothing");
         }
 
-        beginTest ("Velocity and pressure modulators, and muted sounds");
+        beginTest ("Velocity, pressure and mod wheel modulators, and muted sounds");
         {
             Fixture f;
             auto* sound = f.addSound (f.sineFile, 60);
@@ -574,6 +576,27 @@ public:
             f.render (pressure, 2);
             expectGreaterThan (TestUtils::rms (f.render ({}, 4)), loudNoMod * 0.8f, "Full pressure");
             f.synth.allNotesOff (0, false);
+            juce::MidiBuffer noPressure;
+            noPressure.addEvent (juce::MidiMessage::channelPressureChange (1, 0), 0);
+            f.render (noPressure, 1);
+
+            // The mod wheel is its own modulator: it doesn't move pressure modulators
+            juce::MidiBuffer wheelUp;
+            wheelUp.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 0);
+            f.render (wheelUp, 1);
+            expectLessThan (TestUtils::rms (f.render (noteOn (60), 4)), 0.001f, "The mod wheel doesn't move pressure modulators");
+            f.synth.allNotesOff (0, false);
+            const auto pressureUuid = sound->state.getChildWithProperty (SourceIDs::modulatorType, MODULATOR_TYPE_PRESSURE).getProperty (SourceIDs::uuid).toString();
+            sound->removeModulator (pressureUuid);
+            sound->addOrEditModulator (juce::Uuid().toString(), MODULATOR_TYPE_MOD_WHEEL, "gain", -1.0f, 0.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            expectGreaterThan (TestUtils::rms (f.render (noteOn (60), 4)), loudNoMod * 0.8f, "Mod wheel up: max offset");
+            juce::MidiBuffer wheelDown;
+            wheelDown.addEvent (juce::MidiMessage::controllerEvent (1, 1, 0), 0);
+            f.render (wheelDown, 2);
+            expectLessThan (TestUtils::rms (f.render ({}, 4)), 0.001f, "Mod wheel down: min offset");
+            f.synth.allNotesOff (0, false);
+            for (auto child = sound->state.getChildWithName (SourceIDs::MODULATOR); child.isValid(); child = sound->state.getChildWithName (SourceIDs::MODULATOR))
+                sound->removeModulator (child.getProperty (SourceIDs::uuid).toString());
 
             // Muted sounds are silent (and unmuted again)
             sound->setMuted (true);

@@ -557,12 +557,12 @@ namespace SourceHelpers
     // the target parameter in its normalised (0..1) range. With minRange = maxRange = 0 (the default) there is no
     // modulation.
 
-    enum class ModulatorType { lfo = 0, adsr, steps, pressure, velocity, slide, glide, numTypes };
+    enum class ModulatorType { lfo = 0, adsr, steps, pressure, velocity, slide, glide, modWheel, numTypes };
 
     inline juce::StringArray getModulatorTypeNames()
     {
         return { MODULATOR_TYPE_LFO, MODULATOR_TYPE_ADSR, MODULATOR_TYPE_STEPS, MODULATOR_TYPE_PRESSURE, MODULATOR_TYPE_VELOCITY,
-                 MODULATOR_TYPE_SLIDE, MODULATOR_TYPE_GLIDE };
+                 MODULATOR_TYPE_SLIDE, MODULATOR_TYPE_GLIDE, MODULATOR_TYPE_MOD_WHEEL };
     }
 
     /** Returns the type with the given name, or ModulatorType::numTypes if the name is not valid ("aftertouch", the
@@ -575,10 +575,11 @@ namespace SourceHelpers
         return index >= 0 ? (ModulatorType) index : ModulatorType::numTypes;
     }
 
-    /** Modulators whose signal comes from the played notes (no settings other than the target and min/max). */
+    /** Modulators whose signal comes from the played notes or the controllers (no settings other than the target and min/max). */
     inline bool isNoteSignalModulatorType (ModulatorType type)
     {
-        return type == ModulatorType::pressure || type == ModulatorType::velocity || type == ModulatorType::slide || type == ModulatorType::glide;
+        return type == ModulatorType::pressure || type == ModulatorType::velocity || type == ModulatorType::slide || type == ModulatorType::glide
+            || type == ModulatorType::modWheel;
     }
 
     /** Modulators that only receive a signal with MPE input enabled (per-note expressions). */

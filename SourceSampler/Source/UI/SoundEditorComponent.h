@@ -328,7 +328,8 @@ private:
     /** The buttons that add modulators (the MIDI CC section has its own). */
     std::vector<juce::TextButton*> getAddButtons()
     {
-        return { &addLfoButton, &addAdsrButton, &addStepsButton, &addPressureButton, &addVelocityButton, &addSlideButton, &addGlideButton };
+        return { &addLfoButton, &addAdsrButton, &addStepsButton, &addPressureButton, &addVelocityButton, &addModWheelButton,
+                 &addSlideButton, &addGlideButton };
     }
     /** Height of the modulators section (header, rows and add buttons) at the given width. */
     int getModulatorsSectionHeight (int width);
@@ -338,7 +339,7 @@ private:
     std::vector<ModulatorRow*> modulatorRows;  // In the order of the modulators (the index used by the voices' history)
     std::vector<MappingRow*> ccRows;  // In the order of the MIDI CC mappings (shown in their own section, below)
     juce::TextButton addLfoButton { "Add LFO" }, addAdsrButton { "Add ADSR" }, addStepsButton { "Add steps" };
-    juce::TextButton addPressureButton { "Add pressure" }, addVelocityButton { "Add velocity" };
+    juce::TextButton addPressureButton { "Add pressure" }, addVelocityButton { "Add velocity" }, addModWheelButton { "Add mod wheel" };
     juce::TextButton addSlideButton { "Add slide (MPE only)" }, addGlideButton { "Add glide (MPE only)" };
     juce::TextButton addCcButton { "Add MIDI CC" };
     int ccSectionY = 0;  // Top of the MIDI CC section (its header)

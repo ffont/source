@@ -474,9 +474,12 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
         }
         else if (modulator.type == SourceHelpers::ModulatorType::pressure)
         {
-            // Pressure of the note (poly aftertouch, channel pressure or MPE pressure) plus the mod wheel, as the old
-            // "Mod >" parameters did
-            signal = juce::jlimit (0.0f, 1.0f, currentPressure + (float) currentModWheelValue / 127.0f);
+            // Pressure of the note (poly aftertouch, channel pressure or MPE pressure)
+            signal = currentPressure;
+        }
+        else if (modulator.type == SourceHelpers::ModulatorType::modWheel)
+        {
+            signal = juce::jlimit (0.0f, 1.0f, (float) currentModWheelValue / 127.0f);
         }
         else if (modulator.type == SourceHelpers::ModulatorType::slide)
         {

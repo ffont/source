@@ -171,10 +171,11 @@
 #define MODULATOR_TYPE_LFO "lfo"
 #define MODULATOR_TYPE_ADSR "adsr"
 #define MODULATOR_TYPE_STEPS "steps"
-#define MODULATOR_TYPE_PRESSURE "pressure"  // Signal: poly aftertouch, channel pressure or MPE pressure, plus the mod wheel (clamped to 1)
+#define MODULATOR_TYPE_PRESSURE "pressure"  // Signal: poly aftertouch, channel pressure or MPE pressure of the note (0..1)
 #define MODULATOR_TYPE_VELOCITY "velocity"  // Signal: note velocity (after the sound's velocity sensitivity; MPE "strike")
 #define MODULATOR_TYPE_SLIDE "slide"        // Signal (MPE only): per-note CC74 (0..1)
 #define MODULATOR_TYPE_GLIDE "glide"        // Signal (MPE only): per-note pitch bend (-1..1: min when fully down, 0 at the centre, max when fully up)
+#define MODULATOR_TYPE_MOD_WHEEL "modwheel" // Signal: the mod wheel (CC1, 0..1)
 #define MODULATOR_TYPE_AFTERTOUCH_LEGACY "aftertouch"  // Old name of "pressure" (converted when presets load)
 
 // External sound downloads actions
