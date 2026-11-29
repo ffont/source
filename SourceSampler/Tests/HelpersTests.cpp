@@ -488,7 +488,29 @@ public:
     }
 };
 
+class LicenseHelpersTests : public juce::UnitTest
+{
+public:
+    LicenseHelpersTests() : juce::UnitTest ("License icons and names", "Source") {}
+
+    void runTest() override
+    {
+        using namespace SourceHelpers;
+        beginTest ("Creative Commons icons of Freesound licenses");
+        expect (getLicenseIconCodes ("http://creativecommons.org/publicdomain/zero/1.0/") == juce::StringArray ({ "cc", "zero" }));
+        expect (getLicenseIconCodes ("https://creativecommons.org/licenses/by/4.0/") == juce::StringArray ({ "cc", "by" }));
+        expect (getLicenseIconCodes ("http://creativecommons.org/licenses/by-nc/3.0/") == juce::StringArray ({ "cc", "by", "nc" }));
+        expect (getLicenseIconCodes ("http://creativecommons.org/licenses/by-nc-sa/4.0/") == juce::StringArray ({ "cc", "by", "nc", "sa" }));
+        expect (getLicenseIconCodes ("http://creativecommons.org/licenses/sampling+/1.0/") == juce::StringArray ({ "cc", "sampling" }));
+        expect (getLicenseIconCodes ("Some other license").isEmpty());
+        expect (getLicenseIconCodes ("").isEmpty());
+        expectEquals (getShortLicenseName ("http://creativecommons.org/licenses/by-nc/3.0/"), juce::String ("CC BY-NC 3.0"));
+        expectEquals (getShortLicenseName ("http://creativecommons.org/publicdomain/zero/1.0/"), juce::String ("CC0"));
+    }
+};
+
 static ModulatorHelpersTests modulatorHelpersTests;
+static LicenseHelpersTests licenseHelpersTests;
 static NoteLayoutTests noteLayoutTests;
 static MpeHelpersTests mpeHelpersTests;
 static NoteIndexTests noteIndexTests;

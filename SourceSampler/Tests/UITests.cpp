@@ -10,6 +10,7 @@
 #include "UI/SoundMapComponent.h"
 #include "UI/SearchPanel.h"
 #include "UI/SoundGraphs.h"
+#include "UI/CCLicenseIcons.h"
 #include "SourceSampler.h"
 #include "TestUtils.h"
 
@@ -247,6 +248,48 @@ public:
     }
 };
 
+class LicenseIconTests : public juce::UnitTest
+{
+public:
+    LicenseIconTests() : juce::UnitTest ("Creative Commons icons", "Source") {}
+
+    void runTest() override
+    {
+        beginTest ("Every icon draws its circle and a symbol inside it");
+        const juce::StringArray codes { "cc", "by", "nc", "sa", "nd", "zero", "sampling" };
+        const int size = 64;
+        juce::Image all (juce::Image::ARGB, size * codes.size(), size, true);
+        {
+            juce::Graphics g (all);
+            for (int i = 0; i < codes.size(); ++i)
+                CCLicenseIcons::drawIcon (g, codes[i], juce::Rectangle<float> ((float) (i * size), 0.0f, (float) size, (float) size).reduced (4.0f), juce::Colours::white);
+        }
+        for (int i = 0; i < codes.size(); ++i)
+        {
+            // The centre of the icon (inside the circle) has some drawn pixels
+            int drawn = 0;
+            for (int y = size / 4; y < size * 3 / 4; ++y)
+                for (int x = i * size + size / 4; x < i * size + size * 3 / 4; ++x)
+                    drawn += all.getPixelAt (x, y).getAlpha() > 128 ? 1 : 0;
+            expectGreaterThan (drawn, 20, codes[i]);
+        }
+        // SOURCE_TEST_ICONS_PNG=<file> saves the icons to look at them
+        const auto path = juce::SystemStats::getEnvironmentVariable ("SOURCE_TEST_ICONS_PNG", {});
+        if (path.isNotEmpty())
+        {
+            juce::File file (path);
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::Image onDark (juce::Image::RGB, all.getWidth(), all.getHeight(), true);
+            juce::Graphics g (onDark);
+            g.fillAll (juce::Colour (0xff141414));
+            g.drawImageAt (all, 0, 0);
+            juce::PNGImageFormat().writeImageToStream (onDark, stream);
+        }
+    }
+};
+
+static LicenseIconTests licenseIconTests;
 static SoundMapTests soundMapTests;
 static SearchPanelTests searchPanelTests;
 static SpectrumPerformanceTests spectrumPerformanceTests;

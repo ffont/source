@@ -16,6 +16,7 @@
 
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
+#include "CCLicenseIcons.h"
 #include "SoundMapComponent.h"
 #include "FreesoundSearch.h"
 #include "SourceSampler.h"
@@ -119,7 +120,8 @@ private:
 
     // Selected sound
     CardComponent selectedCard;
-    juce::Label selectedNameLabel, selectedDetailsLabel, previewStatusLabel;
+    juce::Label selectedNameLabel, previewStatusLabel;
+    DetailsLabel selectedDetailsLabel;  // With the Creative Commons icons of the license
     IconButton playButton { "Play", IconButton::Icon::play };
     IconButton stopButton { "Stop", IconButton::Icon::stop };
     juce::TextButton addButton { "Add to preset" };

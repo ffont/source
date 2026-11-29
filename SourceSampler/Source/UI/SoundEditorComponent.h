@@ -14,6 +14,7 @@
 
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
+#include "CCLicenseIcons.h"
 #include "SoundGraphs.h"
 #include "SourceParameters.h"
 #include <deque>
@@ -360,7 +361,8 @@ private:
     juce::String soundUUID;
     juce::String loadedWaveformForSampleUUID;
 
-    juce::Label titleLabel, detailsLabel;
+    juce::Label titleLabel;
+    DetailsLabel detailsLabel;
     WaveformComponent waveform;
     juce::Slider rootNoteSlider;
     IconButton similarButton { "Replace with a similar sound", IconButton::Icon::similar };

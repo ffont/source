@@ -363,8 +363,8 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     setupLabel (queryLicenseLabel, "License", querySoundsCard);
     queryLicenseCombo.addItem ("Any license", 1);
     queryLicenseCombo.addItem ("CC0 only", 2);
-    queryLicenseCombo.addItem ("Free Cultural Works", 3);
-    queryLicenseCombo.setTooltip ("License of the sounds. Free Cultural Works: CC0 and Attribution (CC BY), which allow any use, including commercial");
+    queryLicenseCombo.addItem ("CC0 + CC BY", 3);
+    queryLicenseCombo.setTooltip ("License of the sounds. CC0 + CC BY: CC0 and Attribution (CC BY), the Free Cultural Works licenses, which allow any use, including commercial");
     queryLicenseCombo.addItem ("No NonCommercial", 4);
     queryLicenseCombo.setSelectedId (1, juce::dontSendNotification);
     querySoundsCard.addAndMakeVisible (queryLicenseCombo);
