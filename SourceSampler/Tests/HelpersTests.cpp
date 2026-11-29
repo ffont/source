@@ -509,7 +509,44 @@ public:
     }
 };
 
+class ParameterUnitsTests : public juce::UnitTest
+{
+public:
+    ParameterUnitsTests() : juce::UnitTest ("Modulation ranges in parameter units", "Source") {}
+
+    void runTest() override
+    {
+        using namespace SourceHelpers;
+        beginTest ("Normalised offsets and values to the units of the parameter and back");
+        // Gain: -80..12 dB (range 92)
+        expectWithinAbsoluteError (normalisedOffsetToParameterUnits (-0.13, -80.0f, 12.0f), -11.96, 1e-9);
+        expectWithinAbsoluteError (parameterUnitsToNormalisedOffset (-11.96, -80.0f, 12.0f), -0.13, 1e-9);
+        expectWithinAbsoluteError (normalisedToParameterValue (0.5, 10.0f, 20000.0f), 10005.0, 1e-9);
+        expectWithinAbsoluteError (parameterValueToNormalised (10005.0, 10.0f, 20000.0f), 0.5, 1e-9);
+        expectEquals (parameterUnitsToNormalisedOffset (1.0, 1.0f, 1.0f), 0.0);  // Empty range
+
+        // The offset in parameter units is what the engine adds
+        const float offset = (float) parameterUnitsToNormalisedOffset (-12.0, -80.0f, 12.0f);
+        expectWithinAbsoluteError (applyModulationOffset (0.0f, offset, -80.0f, 12.0f), -12.0f, 1e-4f);
+
+        beginTest ("Formatting and parsing");
+        expectEquals (formatParameterAmount (-11.96, -80.0f, 12.0f, true), juce::String ("-12.0"));
+        expectEquals (formatParameterAmount (6.0, -80.0f, 12.0f, true), juce::String ("+6.0"));
+        expectEquals (formatParameterAmount (6.0, -80.0f, 12.0f, false), juce::String ("6.0"));
+        expectEquals (formatParameterAmount (-0.001, -80.0f, 12.0f, true), juce::String ("0.0"));  // Not "-0.0"
+        expectEquals (formatParameterAmount (0.25, 0.0f, 1.0f, true), juce::String ("+0.25"));
+        expectEquals (formatParameterAmount (5000.0, 10.0f, 20000.0f, true), juce::String ("+5.00k"));
+        expectEquals (formatParameterAmount (-19990.0, 10.0f, 20000.0f, true), juce::String ("-19.99k"));
+        expectEquals (formatParameterAmount (440.0, 10.0f, 20000.0f, false), juce::String ("440.0"));
+        expectEquals (parseParameterAmount ("+6"), 6.0);
+        expectEquals (parseParameterAmount (" -12.5 "), -12.5);
+        expectEquals (parseParameterAmount ("5k"), 5000.0);
+        expectEquals (parseParameterAmount ("2.5 kHz"), 2500.0);
+    }
+};
+
 static ModulatorHelpersTests modulatorHelpersTests;
+static ParameterUnitsTests parameterUnitsTests;
 static LicenseHelpersTests licenseHelpersTests;
 static NoteLayoutTests noteLayoutTests;
 static MpeHelpersTests mpeHelpersTests;

@@ -842,6 +842,53 @@ namespace SourceHelpers
         return juce::jlimit (parameterMin, parameterMax, value + normalisedOffset * (parameterMax - parameterMin));
     }
 
+    /** The min/max of modulators and mappings are stored normalised (modulators: offsets of -1..1 of the parameter's
+        range; MPE and MIDI CC mappings: 0..1 parameter values), so that they work with any target parameter. The UI
+        shows them in the units of the target parameter with these functions. */
+    inline double normalisedOffsetToParameterUnits (double normalisedOffset, float parameterMin, float parameterMax) noexcept
+    {
+        return normalisedOffset * (double) (parameterMax - parameterMin);
+    }
+
+    inline double parameterUnitsToNormalisedOffset (double offset, float parameterMin, float parameterMax) noexcept
+    {
+        return parameterMax > parameterMin ? offset / (double) (parameterMax - parameterMin) : 0.0;
+    }
+
+    inline double normalisedToParameterValue (double normalised, float parameterMin, float parameterMax) noexcept
+    {
+        return juce::jmap (normalised, (double) parameterMin, (double) parameterMax);
+    }
+
+    inline double parameterValueToNormalised (double value, float parameterMin, float parameterMax) noexcept
+    {
+        return parameterMax > parameterMin ? (value - (double) parameterMin) / (double) (parameterMax - parameterMin) : 0.0;
+    }
+
+    /** A value or offset in the units of a parameter as text: 1 decimal for parameters with a range larger than 50
+        (2 otherwise), thousands with "k" (e.g. "5.00k" Hz), and with showSign (offsets) a "+" before positive values. */
+    inline juce::String formatParameterAmount (double value, float parameterMin, float parameterMax, bool showSign)
+    {
+        const int decimals = (parameterMax - parameterMin) > 50.0f ? 1 : 2;
+        const bool thousands = std::abs (value) >= 999.95;
+        const double shown = thousands ? value / 1000.0 : value;
+        const int shownDecimals = thousands ? 2 : decimals;
+        const double rounded = std::round (shown * std::pow (10.0, shownDecimals)) / std::pow (10.0, shownDecimals);
+        if (rounded == 0.0)
+            return juce::String (0.0, decimals);  // Not "-0.0"
+        return (showSign && rounded > 0.0 ? "+" : "") + juce::String (rounded, shownDecimals) + (thousands ? "k" : "");
+    }
+
+    /** Parses text written in the units of a parameter (accepts "k"/"kHz" for thousands and a leading "+"). */
+    inline double parseParameterAmount (const juce::String& text)
+    {
+        auto trimmed = text.trim().toLowerCase();
+        const bool thousands = trimmed.endsWith ("k") || trimmed.endsWith ("khz");
+        if (trimmed.startsWithChar ('+'))
+            trimmed = trimmed.substring (1);
+        return trimmed.getDoubleValue() * (thousands ? 1000.0 : 1.0);
+    }
+
     //==============================================================================
     // Action message (internal API) builders. All UIs (web, Python, native) control the sampler by sending
     // these messages to SourceSampler::actionListenerCallback.

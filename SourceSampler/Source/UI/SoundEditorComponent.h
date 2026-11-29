@@ -135,6 +135,8 @@ public:
     void setRange (float newMinRange, float newMaxRange);
     /** Vertical scale (default -1..1, the offsets of modulators; mappings use 0..1, normalised parameter values). */
     void setVerticalRange (float bottom, float top) { verticalBottom = bottom; verticalTop = top; repaint(); }
+    /** Text of the labels of the top and bottom of the vertical range (e.g. in the units of the target parameter). */
+    std::function<juce::String (float)> labelFormatter;
     /** Text drawn in the scope (e.g. what the row does, or a warning). */
     void setMessage (const juce::String& text, bool isWarning);
     /** Adds the newest values of a voice (spaced 1 / rate seconds, the last one at time now). A change of noteCounter
@@ -237,8 +239,16 @@ private:
         juce::String uuid;
         juce::Label typeLabel;
         juce::ComboBox target;
+        juce::StringArray parameterNames;  // Target choices (the combo shows their display names)
         LabelledSlider minRange { "Min" }, maxRange { "Max" };
         IconButton removeButton { "Remove", IconButton::Icon::remove };
+        /** The parameter selected in the target combo (nullptr if none). */
+        const SoundParameterInfo* getTargetInfo() const;
+        /** Min and max are stored normalised (offsets of -1..1 of the target's range for modulators, 0..1 values for
+            mappings) and shown and typed in the units of the target parameter. */
+        void setUpRangeText (bool offsets);
+        /** Updates the text of min and max (after the target changes). */
+        void updateRangeText();
         /** Height of the controls part (the oscilloscope/graph is on the right, or below it in narrow rows). */
         virtual int getControlsHeight() const = 0;
         /** Extra height of the controls in narrow rows (where some controls go to an extra line). */
@@ -294,7 +304,7 @@ private:
     };
 
     /** MPE mapping (per-note expression -> parameter value of that note) or MIDI CC mapping (CC -> the sound's
-        parameter value, for all notes). Min and max are normalised parameter values. */
+        parameter value, for all notes). Min and max are normalised parameter values (shown in the parameter's units). */
     struct MappingRow : public Row
     {
         MappingRow (ModulatorsComponent& owner, bool isMpe);
@@ -303,7 +313,6 @@ private:
         bool isBeingEdited() const override;
         void resized() override;
         const bool isMpe;
-        juce::StringArray parameterNames;  // Target choices (the combo shows their display names)
         juce::ComboBox source;  // MPE
         LabelledSlider curve { "Curve" };  // MPE
         LabelledSlider ccNumber { "CC" };  // MIDI CC
