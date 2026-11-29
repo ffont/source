@@ -222,7 +222,19 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        // Touches: a finger added to a gesture (e.g. scrolling with two fingers) doesn't change anything, and another
+        // finger touching the screen during a drag cancels it (see TouchSafeSlider)
+        if (e.source.isTouch() && (dragging || TouchGestures::numOtherTouchesDown (e.source) > 0))
+        {
+            if (dragging && e.source.getIndex() != dragSource)
+                cancelDrag();
+            return;
+        }
         dragging = true;
+        dragCancelled = false;
+        dragSource = e.source.getIndex();
+        cutoffBeforeDrag = cutoff;
+        resonanceBeforeDrag = resonance;
         dragStartResonance = resonance;
         // Clicking away from the point moves the cutoff there; then dragging changes the cutoff (horizontally,
         // following the finger) and the resonance (vertically, relative: the whole height of the graph is 0..1)
@@ -234,17 +246,29 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        setValuesFromDrag (e.position.x + dragOffsetX, (float) -e.getDistanceFromDragStartY());
+        if (! dragging || e.source.getIndex() != dragSource)
+            return;
+        if (e.source.isTouch() && ! dragCancelled && TouchGestures::numOtherTouchesDown (e.source) > 0)
+            cancelDrag();
+        if (! dragCancelled)
+            setValuesFromDrag (e.position.x + dragOffsetX, (float) -e.getDistanceFromDragStartY());
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent& e) override
     {
+        if (! dragging || e.source.getIndex() != dragSource)
+            return;
+        if (e.source.isTouch() && ! dragCancelled && TouchGestures::numOtherTouchesDown (e.source) > 0)
+            cancelDrag();
         dragging = false;
+        setViewportIgnoreDragFlag (true);
         repaint();
     }
 
-    void mouseDoubleClick (const juce::MouseEvent&) override
+    void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (e.source.isTouch() && (dragCancelled || TouchGestures::numOtherTouchesDown (e.source) > 0))
+            return;
         cutoff = defaultCutoff;
         resonance = 0.0f;
         repaint();
@@ -257,6 +281,21 @@ public:
 
 private:
     juce::Rectangle<float> getPlotArea() const { return getLocalBounds().toFloat().reduced (8.0f, 8.0f); }
+
+    /** Back to the values before the drag; the rest of the gesture scrolls the parameters panel. */
+    void cancelDrag()
+    {
+        dragCancelled = true;
+        setViewportIgnoreDragFlag (false);
+        if (cutoff != cutoffBeforeDrag || resonance != resonanceBeforeDrag)
+        {
+            cutoff = cutoffBeforeDrag;
+            resonance = resonanceBeforeDrag;
+            repaint();
+            if (onChange)
+                onChange (cutoff, resonance);
+        }
+    }
 
     float xForFrequency (float f) const
     {
@@ -309,8 +348,9 @@ private:
     int filterType = SourceHelpers::filterTypeLowPass;
     static constexpr double displaySampleRate = 48000.0;
     float cutoff = defaultCutoff, resonance = 0.0f;
-    bool dragging = false;
-    float dragOffsetX = 0.0f, dragStartResonance = 0.0f;
+    bool dragging = false, dragCancelled = false;
+    int dragSource = -1;
+    float dragOffsetX = 0.0f, dragStartResonance = 0.0f, cutoffBeforeDrag = 0.0f, resonanceBeforeDrag = 0.0f;
 };
 
 

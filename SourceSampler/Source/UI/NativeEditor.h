@@ -157,7 +157,7 @@ private:
     VoicesComponent voicesComponent;
     juce::TextButton fewerVoicesButton { "-" }, moreVoicesButton { "+" };
     void changeNumVoices (int delta);
-    juce::Slider bpmSlider;  // Tempo (global setting, or the Ableton Link session tempo when Link is on)
+    TouchSafeSlider bpmSlider;  // Tempo (global setting, or the Ableton Link session tempo when Link is on)
     juce::Label bpmLabel, bpmSourceLabel;  // "BPM" and the tempo source below it (Link or host)
     void bpmChanged();
 
@@ -171,7 +171,7 @@ private:
     int getQueryCardHeight (int cardWidth);
     static constexpr int queryAcousticFiltersPerRow = 7;  // All in one row (names above the squares)
     juce::TextEditor queryEditor;
-    juce::Slider numSoundsSlider, minLengthSlider, maxLengthSlider;
+    TouchSafeSlider numSoundsSlider, minLengthSlider, maxLengthSlider;
     juce::ComboBox noteLayoutCombo;
     juce::TextButton replaceAllButton { "Replace all with query" };
     juce::TextButton replaceRandomlyButton { "Replace all randomly" };

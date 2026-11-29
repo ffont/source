@@ -13,6 +13,7 @@
 
 #include <JuceHeader.h>
 #include "helpers_source.h"
+#include "TouchSafeSlider.h"
 
 
 namespace SourceColours

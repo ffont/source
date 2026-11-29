@@ -502,7 +502,7 @@ ParameterControl::ParameterControl (const SoundParameterInfo& infoToUse, std::fu
     }
     else
     {
-        slider = std::make_unique<juce::Slider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+        slider = std::make_unique<TouchSafeSlider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
         slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 18);
         juce::NormalisableRange<double> range (info.minValue, info.maxValue, info.isInt ? 1.0 : 0.0);
         const juce::String name (info.name);
@@ -778,22 +778,55 @@ void StepsEditor::setValueAt (juce::Point<float> position)
 
 void StepsEditor::mouseDown (const juce::MouseEvent& e)
 {
+    // Touches: a finger added to a gesture (e.g. scrolling with two fingers) doesn't draw, and another finger touching
+    // the screen while drawing cancels it (see TouchSafeSlider)
+    if (e.source.isTouch() && (dragging || TouchGestures::numOtherTouchesDown (e.source) > 0))
+    {
+        if (dragging && e.source.getIndex() != dragSource)
+            cancelDrag();
+        return;
+    }
     dragging = true;
+    dragCancelled = false;
+    dragSource = e.source.getIndex();
+    valuesBeforeDrag = values;
     lastIndex = -1;
     setValueAt (e.position);
 }
 
 void StepsEditor::mouseDrag (const juce::MouseEvent& e)
 {
-    setValueAt (e.position);
+    if (! dragging || e.source.getIndex() != dragSource)
+        return;
+    if (e.source.isTouch() && ! dragCancelled && TouchGestures::numOtherTouchesDown (e.source) > 0)
+        cancelDrag();
+    if (! dragCancelled)
+        setValueAt (e.position);
 }
 
-void StepsEditor::mouseUp (const juce::MouseEvent&)
+void StepsEditor::mouseUp (const juce::MouseEvent& e)
 {
+    if (! dragging || e.source.getIndex() != dragSource)
+        return;
+    if (e.source.isTouch() && ! dragCancelled && TouchGestures::numOtherTouchesDown (e.source) > 0)
+        cancelDrag();
     dragging = false;
     lastIndex = -1;
     if (onChange)
         onChange();
+}
+
+void StepsEditor::cancelDrag()
+{
+    dragCancelled = true;
+    lastIndex = -1;
+    if (values != valuesBeforeDrag)
+    {
+        values = valuesBeforeDrag;
+        repaint();
+        if (onChange)
+            onChange();
+    }
 }
 
 //==============================================================================

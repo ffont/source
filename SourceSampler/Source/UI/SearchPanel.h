@@ -104,7 +104,7 @@ private:
     juce::TextButton searchButton { "Search" };
     juce::Label licenseLabel, durationLabel, durationToLabel, maxResultsLabel, statusLabel;
     juce::ComboBox licenseCombo, maxResultsCombo;
-    juce::Slider minDurationSlider, maxDurationSlider;
+    TouchSafeSlider minDurationSlider, maxDurationSlider;
     juce::TextButton listViewButton { "List" }, mapViewButton { "Map" };
     juce::OwnedArray<AcousticFilterComponent> acousticFilters;
     int layoutAcousticFilters (juce::Rectangle<int> area, bool apply);  // Returns the height used
@@ -129,7 +129,7 @@ private:
     // Multiple selection
     juce::TextButton addSelectionButton { "Add to preset" }, replacePresetButton { "Replace preset sounds" }, clearSelectionButton { "Clear selection" };
     juce::TextButton randomSelectButton { "Randomly select" };
-    juce::Slider randomCountSlider;
+    TouchSafeSlider randomCountSlider;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SearchPanel)
 };

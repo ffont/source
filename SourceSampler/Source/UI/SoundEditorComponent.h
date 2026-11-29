@@ -120,7 +120,7 @@ private:
     const SoundParameterInfo& info;
     std::function<void (const SoundParameterInfo&, float)> onChange;
     juce::Label label;
-    std::unique_ptr<juce::Slider> slider;
+    std::unique_ptr<TouchSafeSlider> slider;
     std::unique_ptr<juce::ComboBox> comboBox;
     std::unique_ptr<juce::ToggleButton> toggle;
     bool knob = false, compactLabel = false;
@@ -182,7 +182,11 @@ public:
 private:
     juce::Rectangle<float> getPlotArea() const { return getLocalBounds().toFloat().reduced (2.0f, 3.0f); }
     void setValueAt (juce::Point<float> position);
-    SourceHelpers::StepValues values = SourceHelpers::getDefaultStepValues();
+    /** Back to the values before the drag (another finger touched the screen). */
+    void cancelDrag();
+    SourceHelpers::StepValues values = SourceHelpers::getDefaultStepValues(), valuesBeforeDrag;
+    bool dragCancelled = false;
+    int dragSource = -1;
     int numSteps = SourceDefaults::numSteps;
     bool dragging = false;
     int lastIndex = -1;
@@ -214,7 +218,7 @@ private:
         void setKnob();
         void resized() override;
         juce::Label label;
-        juce::Slider slider;
+        TouchSafeSlider slider;
         bool knob = false;
     };
 
@@ -364,7 +368,7 @@ private:
     juce::Label titleLabel;
     DetailsLabel detailsLabel;
     WaveformComponent waveform;
-    juce::Slider rootNoteSlider;
+    TouchSafeSlider rootNoteSlider;
     IconButton similarButton { "Replace with a similar sound", IconButton::Icon::similar };
     juce::TextButton addSliceButton { "Add slice" }, slicesFromOnsetsButton { "Get slices from waveform" };
     std::vector<float> manualSliceTimes;  // Current manual slices (seconds)
