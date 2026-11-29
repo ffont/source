@@ -85,7 +85,8 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
   (`getPublishedState`, modulator history, MPE values, envelopes, the signal before the filter) via `SourceSampler::getVoicesInfo`/`forEachVoicePlayingSound`.
 - **Modulation**: MIDI CC mappings set the sound's parameter value (all notes, saved in the preset). MPE mappings
   replace a parameter per note. Modulators (LFO/ADSR/steps/aftertouch/velocity) add an offset in the parameter's
-  normalised range per voice (min = max = 0 means none). Velocity and aftertouch only act through modulators (the old
+  normalised range per voice (min = max = 0 means none). The filter cutoff is modulated in octaves
+  (`SourceHelpers::isOctaveScaleParameter`: offsets multiply it, mapping values are on a log scale). Velocity and aftertouch only act through modulators (the old
   `mod2*`/`vel2*` parameters are converted when presets load, see `convertLegacyModulationParameters`). Modulators and
   mappings share a limit of 16 per sound and target the `midiCCenabled` parameters. Voices of sounds with modulators
   render in 32-sample chunks. Muted sounds keep playing silently.

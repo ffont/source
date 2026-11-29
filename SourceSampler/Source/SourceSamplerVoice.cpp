@@ -412,7 +412,7 @@ void SourceSamplerVoice::updateMpeParameterOverrides (SourceSamplerSound* sound)
         const float value = SourceHelpers::mapMpeValueToParameter (getMpeSourceValue (mapping.source), mapping.curve,
                                                                    SourceHelpers::isBipolarMpeSource (mapping.source),
                                                                    mapping.minRange, mapping.maxRange,
-                                                                   mapping.parameterMin, mapping.parameterMax);
+                                                                   mapping.parameterMin, mapping.parameterMax, mapping.octaves);
         // If several mappings target the same parameter, the last one wins
         int index = 0;
         while (index < numParameterOverrides && parameterOverrides[(size_t) index].first != mapping.parameter)
@@ -545,7 +545,7 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
             ++index;
         if (index == numModulationOffsets)
         {
-            modulationOffsets[(size_t) index] = { modulator.parameter, 0.0f, modulator.parameterMin, modulator.parameterMax };
+            modulationOffsets[(size_t) index] = { modulator.parameter, 0.0f, modulator.parameterMin, modulator.parameterMax, modulator.octaves };
             ++numModulationOffsets;
         }
         modulationOffsets[(size_t) index].offset += modulatorState.output;

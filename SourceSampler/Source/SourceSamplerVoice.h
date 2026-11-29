@@ -140,7 +140,7 @@ private:
         {
             const auto& offset = modulationOffsets[(size_t) i];
             if (offset.parameter == identifier)
-                return SourceHelpers::applyModulationOffset (value, offset.offset, offset.parameterMin, offset.parameterMax);
+                return SourceHelpers::applyModulationOffset (value, offset.offset, offset.parameterMin, offset.parameterMax, offset.octaves);
         }
         return value;
     }
@@ -163,6 +163,7 @@ private:
         juce::Identifier parameter;
         float offset = 0.0f;
         float parameterMin = 0.0f, parameterMax = 1.0f;
+        bool octaves = false;
     };
     SourceSound::Modulators modulators;  // Copy of the sound's modulators
     int numModulators = 0;

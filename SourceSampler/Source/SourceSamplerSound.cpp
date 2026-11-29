@@ -899,6 +899,7 @@ void SourceSound::updateMpeMappingsSnapshot(){
         mapping.curve = child.getProperty(SourceIDs::curve, SourceDefaults::mpeCurve);
         mapping.parameterMin = parameterInfo->minValue;
         mapping.parameterMax = parameterInfo->maxValue;
+        mapping.octaves = SourceHelpers::isOctaveScaleParameter(parameterInfo->name);
     }
     const juce::SpinLock::ScopedLockType sl (mpeMappingsLock);
     mpeMappings = newMappings;
@@ -947,14 +948,17 @@ void SourceSound::convertLegacyModulationParameters(juce::ValueTree& soundState)
         const auto* info = findSoundParameterInfo(parameterName);
         return info != nullptr ? info->maxValue - info->minValue : 1.0f;
     };
-    // The old cutoff modulations multiplied the cutoff (cutoff * (1 + amount * signal)): use the offset that gives the
-    // same cutoff with the full signal, for the sound's current cutoff
+    // The old cutoff modulations multiplied the cutoff (cutoff * (1 + amount * signal)): use the offset (in octaves, see
+    // SourceHelpers::isOctaveScaleParameter) that gives the same cutoff with the full signal, for the sound's current cutoff
     const auto* cutoffInfo = findSoundParameterInfo("filterCutoff");
     const float cutoff = soundState.getProperty(SourceIDs::filterCutoff, cutoffInfo != nullptr ? cutoffInfo->defaultValue : 20000.0f);
     auto cutoffOffset = [cutoff, cutoffInfo](float amount){
         const float maxCutoff = cutoffInfo != nullptr ? cutoffInfo->maxValue : 20000.0f;
         const float minCutoff = cutoffInfo != nullptr ? cutoffInfo->minValue : 10.0f;
-        return (juce::jmin(maxCutoff, cutoff * (1.0f + amount)) - cutoff) / (maxCutoff - minCutoff);
+        const float newCutoff = juce::jlimit(minCutoff, maxCutoff, cutoff * (1.0f + amount));
+        if (cutoff <= 0.0f || newCutoff == cutoff)
+            return 0.0f;
+        return (float)SourceHelpers::parameterUnitsToNormalisedOffset(std::log2(newCutoff / cutoff), minCutoff, maxCutoff, true);
     };
     auto get = [&soundState](const juce::Identifier& id){ return (float)soundState.getProperty(id, 0.0f); };
 
@@ -1094,6 +1098,7 @@ void SourceSound::updateModulatorsSnapshot(){
         modulator.stepValues = SourceHelpers::parseStepValues(child.getProperty(SourceIDs::stepValues).toString());
         modulator.parameterMin = parameterInfo->minValue;
         modulator.parameterMax = parameterInfo->maxValue;
+        modulator.octaves = SourceHelpers::isOctaveScaleParameter(parameterInfo->name);
     }
     const juce::SpinLock::ScopedLockType sl (modulatorsLock);
     modulators = newModulators;
@@ -1146,7 +1151,13 @@ void SourceSound::applyMidiCCModulations(int channel, int number, int value) {
         for (int i=0; i<mappings.size(); i++){
             float normInputValue = (float)value/127.0;  // This goes from 0 to 1
             float value = juce::jmap(normInputValue, mappings[i]->minRange.get(), mappings[i]->maxRange.get());
-            setParameterByNameFloat(mappings[i]->parameterName.get(), value, true);
+            // Normalised value of the parameter (on a logarithmic scale for octave scale parameters, like the cutoff)
+            const juce::String parameterName = mappings[i]->parameterName.get();
+            if (const auto* info = findSoundParameterInfo(parameterName))
+                setParameterByNameFloat(parameterName, (float)SourceHelpers::normalisedToParameterValue(value, info->minValue, info->maxValue,
+                                                                                                        SourceHelpers::isOctaveScaleParameter(parameterName)), false);
+            else
+                setParameterByNameFloat(parameterName, value, true);
         }
     }
 };

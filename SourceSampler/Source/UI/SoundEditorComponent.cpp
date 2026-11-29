@@ -919,8 +919,12 @@ void ModulatorsComponent::Row::setUpRangeText (bool offsets)
             const auto* info = getTargetInfo();
             if (info == nullptr)
                 return juce::String (normalised, 2);
-            const double value = offsets ? SourceHelpers::normalisedOffsetToParameterUnits (normalised, info->minValue, info->maxValue)
-                                         : SourceHelpers::normalisedToParameterValue (normalised, info->minValue, info->maxValue);
+            // Octave scale parameters (the cutoff): offsets in octaves, values in Hz on a logarithmic scale
+            const bool octaves = SourceHelpers::isOctaveScaleParameter (info->name);
+            const double value = offsets ? SourceHelpers::normalisedOffsetToParameterUnits (normalised, info->minValue, info->maxValue, octaves)
+                                         : SourceHelpers::normalisedToParameterValue (normalised, info->minValue, info->maxValue, octaves);
+            if (offsets && octaves)
+                return SourceHelpers::formatOctaves (value);
             return SourceHelpers::formatParameterAmount (value, info->minValue, info->maxValue, offsets);
         };
         s->slider.valueFromTextFunction = [this, offsets] (const juce::String& text)
@@ -928,9 +932,10 @@ void ModulatorsComponent::Row::setUpRangeText (bool offsets)
             const auto* info = getTargetInfo();
             if (info == nullptr)
                 return text.getDoubleValue();
+            const bool octaves = SourceHelpers::isOctaveScaleParameter (info->name);
             const double value = SourceHelpers::parseParameterAmount (text);
-            return offsets ? SourceHelpers::parameterUnitsToNormalisedOffset (value, info->minValue, info->maxValue)
-                           : SourceHelpers::parameterValueToNormalised (value, info->minValue, info->maxValue);
+            return offsets ? SourceHelpers::parameterUnitsToNormalisedOffset (value, info->minValue, info->maxValue, octaves)
+                           : SourceHelpers::parameterValueToNormalised (value, info->minValue, info->maxValue, octaves);
         };
     }
     updateRangeText();

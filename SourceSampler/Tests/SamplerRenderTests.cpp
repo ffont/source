@@ -520,7 +520,10 @@ public:
             expectWithinAbsoluteError ((float) gain.getProperty (SourceIDs::maxRange), 6.0f / 92.0f, 1.0e-4f);
             auto cutoff = find (MODULATOR_TYPE_AFTERTOUCH, "filterCutoff");
             expect (cutoff.isValid());
-            expectWithinAbsoluteError ((float) cutoff.getProperty (SourceIDs::maxRange), 10000.0f / 19990.0f, 1.0e-4f, "Cutoff x11 at full aftertouch");
+            expectWithinAbsoluteError ((float) cutoff.getProperty (SourceIDs::maxRange), (float) (std::log2 (11.0) / std::log2 (2000.0)), 1.0e-4f,
+                                       "Cutoff x11 at full aftertouch (log2 (11) octaves of the 11 octaves of the range)");
+            expectWithinAbsoluteError (SourceHelpers::applyModulationOffset (1000.0f, (float) cutoff.getProperty (SourceIDs::maxRange), 10.0f, 20000.0f, true),
+                                       11000.0f, 1.0f);
             auto velocity = find (MODULATOR_TYPE_VELOCITY, "gain");
             expect (velocity.isValid());
             expectWithinAbsoluteError ((float) velocity.getProperty (SourceIDs::minRange), juce::Decibels::gainToDecibels (0.5f) / 92.0f, 1.0e-3f);

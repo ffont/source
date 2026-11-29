@@ -253,6 +253,7 @@ public:
         float curve = 0.0f;
         float parameterMin = 0.0f;
         float parameterMax = 1.0f;
+        bool octaves = false;  // SourceHelpers::isOctaveScaleParameter
     };
     static constexpr int maxMpeMappings = 16;
     using MpeMappings = std::array<MpeMapping, maxMpeMappings>;
@@ -287,6 +288,7 @@ public:
         SourceHelpers::StepValues stepValues {};
         float parameterMin = 0.0f;
         float parameterMax = 1.0f;
+        bool octaves = false;  // SourceHelpers::isOctaveScaleParameter: the offsets are in octaves
     };
     static constexpr int maxModulators = 16;
     using Modulators = std::array<Modulator, maxModulators>;

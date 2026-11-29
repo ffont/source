@@ -601,9 +601,12 @@ namespace SourceHelpers
 
     /** Maps a (curved) normalised source value to a parameter value: first to the mapping's normalised
         [minRange, maxRange] range, then to the parameter's [parameterMin, parameterMax] range. */
-    inline float mapMpeValueToParameter (float value01, float curve, bool bipolar, float minRange, float maxRange, float parameterMin, float parameterMax)
+    inline float mapMpeValueToParameter (float value01, float curve, bool bipolar, float minRange, float maxRange, float parameterMin, float parameterMax,
+                                         bool octaves = false)
     {
         const float normalised = juce::jmap (applyMpeCurve (value01, curve, bipolar), minRange, maxRange);
+        if (octaves && parameterMin > 0.0f && parameterMax > parameterMin)
+            return juce::jlimit (parameterMin, parameterMax, parameterMin * std::pow (parameterMax / parameterMin, normalised));
         return juce::jmap (normalised, parameterMin, parameterMax);
     }
 
@@ -836,32 +839,57 @@ namespace SourceHelpers
         }
     };
 
-    /** Adds a modulation offset (in the parameter's normalised range) to a parameter value. */
-    inline float applyModulationOffset (float value, float normalisedOffset, float parameterMin, float parameterMax) noexcept
+    /** Parameters whose modulation works in octaves (a logarithmic scale) instead of linearly in their units: the
+        filter cutoff (an offset of +1 octave doubles it, whatever its value). For these, normalised values (0..1) and
+        offsets (-1..1) are proportions of the range in octaves (10 Hz..20 kHz is about 11 octaves). */
+    inline bool isOctaveScaleParameter (const juce::String& parameterName)
     {
+        return parameterName == "filterCutoff";
+    }
+
+    /** Number of octaves between the min and max of a parameter (0 if min is not positive). */
+    inline double getOctaveRange (float parameterMin, float parameterMax) noexcept
+    {
+        return parameterMin > 0.0f && parameterMax > parameterMin ? std::log2 ((double) parameterMax / (double) parameterMin) : 0.0;
+    }
+
+    /** Adds a modulation offset (a proportion, -1..1, of the parameter's range, or of its range in octaves) to a
+        parameter value. */
+    inline float applyModulationOffset (float value, float normalisedOffset, float parameterMin, float parameterMax, bool octaves = false) noexcept
+    {
+        if (octaves)
+            return juce::jlimit (parameterMin, parameterMax,
+                                 value * (float) std::exp2 ((double) normalisedOffset * getOctaveRange (parameterMin, parameterMax)));
         return juce::jlimit (parameterMin, parameterMax, value + normalisedOffset * (parameterMax - parameterMin));
     }
 
     /** The min/max of modulators and mappings are stored normalised (modulators: offsets of -1..1 of the parameter's
         range; MPE and MIDI CC mappings: 0..1 parameter values), so that they work with any target parameter. The UI
         shows them in the units of the target parameter with these functions. */
-    inline double normalisedOffsetToParameterUnits (double normalisedOffset, float parameterMin, float parameterMax) noexcept
+    /** A normalised offset in the units of the parameter (in octaves for octave scale parameters). */
+    inline double normalisedOffsetToParameterUnits (double normalisedOffset, float parameterMin, float parameterMax, bool octaves = false) noexcept
     {
-        return normalisedOffset * (double) (parameterMax - parameterMin);
+        return normalisedOffset * (octaves ? getOctaveRange (parameterMin, parameterMax) : (double) (parameterMax - parameterMin));
     }
 
-    inline double parameterUnitsToNormalisedOffset (double offset, float parameterMin, float parameterMax) noexcept
+    inline double parameterUnitsToNormalisedOffset (double offset, float parameterMin, float parameterMax, bool octaves = false) noexcept
     {
-        return parameterMax > parameterMin ? offset / (double) (parameterMax - parameterMin) : 0.0;
+        const double range = octaves ? getOctaveRange (parameterMin, parameterMax) : (double) (parameterMax - parameterMin);
+        return range > 0.0 ? offset / range : 0.0;
     }
 
-    inline double normalisedToParameterValue (double normalised, float parameterMin, float parameterMax) noexcept
+    /** A normalised value (0..1) as a value of the parameter (on a logarithmic scale for octave scale parameters). */
+    inline double normalisedToParameterValue (double normalised, float parameterMin, float parameterMax, bool octaves = false) noexcept
     {
+        if (octaves && getOctaveRange (parameterMin, parameterMax) > 0.0)
+            return (double) parameterMin * std::exp2 (normalised * getOctaveRange (parameterMin, parameterMax));
         return juce::jmap (normalised, (double) parameterMin, (double) parameterMax);
     }
 
-    inline double parameterValueToNormalised (double value, float parameterMin, float parameterMax) noexcept
+    inline double parameterValueToNormalised (double value, float parameterMin, float parameterMax, bool octaves = false) noexcept
     {
+        if (octaves && getOctaveRange (parameterMin, parameterMax) > 0.0)
+            return value > 0.0 ? std::log2 (value / (double) parameterMin) / getOctaveRange (parameterMin, parameterMax) : 0.0;
         return parameterMax > parameterMin ? (value - (double) parameterMin) / (double) (parameterMax - parameterMin) : 0.0;
     }
 
@@ -877,6 +905,13 @@ namespace SourceHelpers
         if (rounded == 0.0)
             return juce::String (0.0, decimals);  // Not "-0.0"
         return (showSign && rounded > 0.0 ? "+" : "") + juce::String (rounded, shownDecimals) + (thousands ? "k" : "");
+    }
+
+    /** An offset in octaves as text ("+2.0 oct", 1 decimal). */
+    inline juce::String formatOctaves (double octaves)
+    {
+        const double rounded = std::round (octaves * 10.0) / 10.0;
+        return (rounded > 0.0 ? "+" : "") + juce::String (rounded == 0.0 ? 0.0 : rounded, 1) + " oct";
     }
 
     /** Parses text written in the units of a parameter (accepts "k"/"kHz" for thousands and a leading "+"). */

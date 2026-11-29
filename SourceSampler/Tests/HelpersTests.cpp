@@ -542,6 +542,32 @@ public:
         expectEquals (parseParameterAmount (" -12.5 "), -12.5);
         expectEquals (parseParameterAmount ("5k"), 5000.0);
         expectEquals (parseParameterAmount ("2.5 kHz"), 2500.0);
+
+        beginTest ("Cutoff modulation in octaves");
+        expect (isOctaveScaleParameter ("filterCutoff"));
+        expect (! isOctaveScaleParameter ("gain"));
+        const double octaves = getOctaveRange (10.0f, 20000.0f);
+        expectWithinAbsoluteError (octaves, std::log2 (2000.0), 1e-9);
+        expectEquals (getOctaveRange (0.0f, 1.0f), 0.0);
+        // +1 octave doubles the cutoff at any value, -1 octave halves it
+        const float oneOctave = (float) parameterUnitsToNormalisedOffset (1.0, 10.0f, 20000.0f, true);
+        expectWithinAbsoluteError ((double) oneOctave, 1.0 / octaves, 1e-6);
+        expectWithinAbsoluteError (applyModulationOffset (200.0f, oneOctave, 10.0f, 20000.0f, true), 400.0f, 0.01f);
+        expectWithinAbsoluteError (applyModulationOffset (5000.0f, oneOctave, 10.0f, 20000.0f, true), 10000.0f, 0.1f);
+        expectWithinAbsoluteError (applyModulationOffset (5000.0f, -oneOctave, 10.0f, 20000.0f, true), 2500.0f, 0.1f);
+        expectEquals (applyModulationOffset (15000.0f, oneOctave, 10.0f, 20000.0f, true), 20000.0f, "Clamped");
+        expectEquals (applyModulationOffset (5000.0f, 0.0f, 10.0f, 20000.0f, true), 5000.0f);
+        expectWithinAbsoluteError (normalisedOffsetToParameterUnits (oneOctave * 2.0, 10.0f, 20000.0f, true), 2.0, 1e-6);
+        // Normalised values on a logarithmic scale: the middle is the geometric mean
+        expectWithinAbsoluteError (normalisedToParameterValue (0.0, 10.0f, 20000.0f, true), 10.0, 1e-6);
+        expectWithinAbsoluteError (normalisedToParameterValue (1.0, 10.0f, 20000.0f, true), 20000.0, 1e-3);
+        expectWithinAbsoluteError (normalisedToParameterValue (0.5, 10.0f, 20000.0f, true), std::sqrt (200000.0), 1e-3);
+        expectWithinAbsoluteError (parameterValueToNormalised (std::sqrt (200000.0), 10.0f, 20000.0f, true), 0.5, 1e-9);
+        expectWithinAbsoluteError (mapMpeValueToParameter (1.0f, 0.0f, false, 0.0f, 0.5f, 10.0f, 20000.0f, true), (float) std::sqrt (200000.0), 0.01f);
+        expectEquals (formatOctaves (2.04), juce::String ("+2.0 oct"));
+        expectEquals (formatOctaves (-1.25), juce::String ("-1.3 oct"));
+        expectEquals (formatOctaves (-0.01), juce::String ("0.0 oct"));
+        expectEquals (parseParameterAmount ("+2 oct"), 2.0);
     }
 };
 
