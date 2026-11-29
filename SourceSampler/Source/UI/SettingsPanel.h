@@ -94,7 +94,7 @@ private:
     juce::Label channelLabel, bendLabel;
     juce::ComboBox channelCombo;
     juce::ToggleButton mpeToggle { "MPE input" };
-    juce::Slider bendSlider;
+    TouchSafeSlider bendSlider;
 };
 
 

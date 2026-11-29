@@ -30,7 +30,7 @@ private:
     {
         int paramIndex = -1;
         juce::Label label;
-        juce::Slider slider;
+        TouchSafeSlider slider;
         juce::ToggleButton toggle;
         // Rates/times that can be synced to the tempo: the slider is replaced by a divisions combo when synced
         int syncParamIndex = -1, divisionParamIndex = -1;
@@ -50,7 +50,7 @@ private:
     {
         juce::Identifier id;
         juce::Label label;
-        juce::Slider slider;
+        TouchSafeSlider slider;
     };
 
     void sendParameter (int paramIndex, float value);
