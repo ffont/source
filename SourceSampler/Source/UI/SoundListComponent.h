@@ -88,10 +88,33 @@ private:
     juce::TextButton copyAttributionButton { "Copy attribution" };
     juce::String editingMappingUUID;
     juce::ValueTree lastPresetState;  // For the attribution
-    /** Warning symbol shown next to "Recompute layout" when the note mapping has problems. */
+    /** Warning symbol shown next to "Recompute layout" when some sounds are not assigned to any note: its message is
+        the tooltip (hover) and is also shown in a bubble when it is clicked/tapped (touch screens have no tooltips). */
     class WarningIcon : public juce::Component, public juce::SettableTooltipClient
     {
     public:
+        WarningIcon() { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+
+        void setMessage (const juce::String& newMessage)
+        {
+            message = newMessage;
+            setTooltip (message);
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            auto* top = getTopLevelComponent();
+            if (top == nullptr || ! getLocalBounds().contains (e.getPosition()))
+                return;
+            bubble = std::make_unique<juce::BubbleMessageComponent> (300);
+            bubble->setColour (juce::BubbleComponent::backgroundColourId, SourceColours::card.brighter (0.1f));
+            bubble->setColour (juce::BubbleComponent::outlineColourId, SourceColours::warning);
+            top->addChildComponent (*bubble);
+            juce::AttributedString text;
+            text.append (message, juce::Font (juce::FontOptions (14.0f)), SourceColours::text);
+            bubble->showAt (top->getLocalArea (this, getLocalBounds()), text, 4000, true, false);
+        }
+
         void paint (juce::Graphics& g) override
         {
             auto b = getLocalBounds().toFloat().withSizeKeepingCentre (18.0f, 16.0f);
@@ -103,6 +126,10 @@ private:
             g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
             g.drawText ("!", b.withTrimmedTop (4.0f), juce::Justification::centred);
         }
+
+    private:
+        juce::String message;
+        std::unique_ptr<juce::BubbleMessageComponent> bubble;
     };
     WarningIcon layoutWarningIcon;
     void showRecomputeLayoutMenu();
