@@ -285,6 +285,19 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
     recomputeLayoutButton.setTooltip ("Map the notes to the sounds again (contiguous ranges, or interleaved)");
     recomputeLayoutButton.onClick = [this] { showRecomputeLayoutMenu(); };
     addAndMakeVisible (recomputeLayoutButton);
+    copyAttributionButton.setTooltip ("Copy the attribution of the sounds of the preset (name, author, link and license) to the clipboard");
+    copyAttributionButton.onClick = [this]
+    {
+        const auto text = SourceHelpers::getAttributionText (lastPresetState);
+        juce::SystemClipboard::copyTextToClipboard (text);
+        copyAttributionButton.setButtonText (text.isEmpty() ? "No Freesound sounds" : "Copied!");
+        juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<SoundListComponent> (this)]
+        {
+            if (safe != nullptr)
+                safe->copyAttributionButton.setButtonText ("Copy attribution");
+        });
+    };
+    addAndMakeVisible (copyAttributionButton);
     layoutWarningIcon.setTooltip ("Some sounds are not assigned to notes or there are notes not assigned to sounds");
     addChildComponent (layoutWarningIcon);
 
@@ -306,6 +319,7 @@ SoundListComponent::~SoundListComponent()
 
 void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
 {
+    lastPresetState = presetState;
     const juce::String previouslySelected = getSelectedSoundUUID();
     std::vector<SoundListItem> newItems;
     for (const auto& child : presetState)
@@ -402,11 +416,13 @@ void SoundListComponent::resized()
     // Buttons at the bottom (and the note mapping warning above them)
     auto b = getLocalBounds();
     auto buttons = b.removeFromBottom (24);
-    clearAllButton.setBounds (buttons.removeFromLeft (124));
+    clearAllButton.setBounds (buttons.removeFromLeft (112));
     buttons.removeFromLeft (6);
-    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (150, buttons.getWidth())));
+    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (140, buttons.getWidth())));
     buttons.removeFromLeft (4);
     layoutWarningIcon.setBounds (buttons.removeFromLeft (24));
+    buttons.removeFromLeft (4);
+    copyAttributionButton.setBounds (buttons.removeFromLeft (juce::jmin (124, buttons.getWidth())));
     b.removeFromBottom (6);
     listBox.setBounds (b);
     emptyLabel.setBounds (b.withTrimmedTop (listBox.getRowHeight()).reduced (10));

@@ -80,7 +80,8 @@ private:
     std::map<juce::String, int> activeVoices;
     juce::ListBox listBox { "Sounds", this };
     juce::TextButton clearAllButton { "Clear all sounds" };
-    juce::TextButton recomputeLayoutButton { "Recompute layout..." };
+    juce::TextButton recomputeLayoutButton { "Recompute layout..." }, copyAttributionButton { "Copy attribution" };
+    juce::ValueTree lastPresetState;  // For the attribution
     /** Warning symbol shown next to "Recompute layout" when the note mapping has problems. */
     class WarningIcon : public juce::Component, public juce::SettableTooltipClient
     {

@@ -12,6 +12,7 @@ playheadPosition;float;0;1;0;1;this is only used in “freeze” mode, and repre
 freezePlayheadSpeed;float;1;5000;100;1;speed modifier for the max speed at which playhead moves into the direction of target playhead in freeze mode
 filterCutoff;float;10;20000;20000;1;
 filterRessonance;float;0;1;0;1;
+filterType;int;0;2;0;;lowpass/bandpass/highpass (12 dB/octave)
 filterKeyboardTracking;float;0;1;0;;
 filterAttack;float;0.0;20.0;0.01;;seconds
 filterDecay;float;0.0;20.0;0.0;;seconds

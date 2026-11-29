@@ -46,6 +46,7 @@ inline const std::vector<SoundParameterInfo>& getSoundParametersInfo()
     { "freezePlayheadSpeed", false, 1.0f, 5000.0f, 100.0f, true, "speed modifier for the max speed at which playhead moves into the direction of target playhead in freeze mode" },
     { "filterCutoff", false, 10.0f, 20000.0f, 20000.0f, true, "" },
     { "filterRessonance", false, 0.0f, 1.0f, 0.0f, true, "" },
+    { "filterType", true, 0.0f, 2.0f, 0.0f, false, "lowpass/bandpass/highpass (12 dB/octave)" },
     { "filterKeyboardTracking", false, 0.0f, 1.0f, 0.0f, false, "" },
     { "filterAttack", false, 0.0f, 20.0f, 0.01f, false, "seconds" },
     { "filterDecay", false, 0.0f, 20.0f, 0.0f, false, "seconds" },

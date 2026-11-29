@@ -394,6 +394,8 @@ void SourceSound::bindState ()
     filterCutoff.referTo(state, SourceIDs::filterCutoff, nullptr, SourceDefaults::filterCutoff);
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::filterRessonance, SourceDefaults::filterRessonance);
     filterRessonance.referTo(state, SourceIDs::filterRessonance, nullptr, SourceDefaults::filterRessonance);
+    SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::filterType, SourceDefaults::filterType);
+    filterType.referTo(state, SourceIDs::filterType, nullptr, SourceDefaults::filterType);
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::filterKeyboardTracking, SourceDefaults::filterKeyboardTracking);
     filterKeyboardTracking.referTo(state, SourceIDs::filterKeyboardTracking, nullptr, SourceDefaults::filterKeyboardTracking);
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::filterAttack, SourceDefaults::filterAttack);
@@ -526,6 +528,7 @@ int SourceSound::getParameterInt(juce::Identifier identifier){
         else if (identifier == SourceIDs::reverse) { return reverse.get(); }
         else if (identifier == SourceIDs::noteMappingMode) { return noteMappingMode.get(); }
         else if (identifier == SourceIDs::numSlices) { return numSlices.get(); }
+        else if (identifier == SourceIDs::filterType) { return filterType.get(); }
         else if (identifier == SourceIDs::midiChannel) { return midiChannel.get(); }
         // --> End auto-generated code E
     jassertfalse; // No int parameter with this name
@@ -625,6 +628,7 @@ void SourceSound::setParameterByNameInt(juce::Identifier identifier, int value){
         else if (identifier == SourceIDs::reverse) { reverse = juce::jlimit(0, 1, value); }
         else if (identifier == SourceIDs::noteMappingMode) { noteMappingMode = juce::jlimit(0, 3, value); }
         else if (identifier == SourceIDs::numSlices) { numSlices = juce::jlimit(0, 100, value); }
+        else if (identifier == SourceIDs::filterType) { filterType = juce::jlimit(0, 2, value); }
         else if (identifier == SourceIDs::midiChannel) { midiChannel = juce::jlimit(0, 16, value); }
         // --> End auto-generated code D
     else { DBG("No int parameter with name " << identifier.toString()); return; }

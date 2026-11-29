@@ -126,6 +126,30 @@ public:
 
     void runTest() override
     {
+        beginTest ("Attribution text of the sounds of a preset");
+        {
+            juce::ValueTree preset (SourceIDs::PRESET);
+            auto addSound = [&preset] (int id, const juce::String& name, const juce::String& user, const juce::String& license)
+            {
+                juce::ValueTree sound (SourceIDs::SOUND), sample (SourceIDs::SOUND_SAMPLE);
+                sample.setProperty (SourceIDs::soundId, id, nullptr);
+                sample.setProperty (SourceIDs::name, name, nullptr);
+                sample.setProperty (SourceIDs::username, user, nullptr);
+                sample.setProperty (SourceIDs::license, license, nullptr);
+                sound.appendChild (sample, nullptr);
+                preset.appendChild (sound, nullptr);
+            };
+            expect (SourceHelpers::getAttributionText (preset).isEmpty());
+            addSound (123, "kick.wav", "alice", "https://creativecommons.org/licenses/by/4.0/");
+            addSound (-1, "local.wav", "", "");                          // Not from Freesound: skipped
+            addSound (456, "snare.wav", "bob", "http://creativecommons.org/publicdomain/zero/1.0/");
+            addSound (123, "kick.wav", "alice", "https://creativecommons.org/licenses/by/4.0/");  // Repeated: once
+            const auto lines = juce::StringArray::fromLines (SourceHelpers::getAttributionText (preset));
+            expectEquals (lines.size(), 3);
+            expectEquals (lines[1], juce::String ("\"kick.wav\" by alice (https://freesound.org/s/123/), license: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"));
+            expect (lines[2].startsWith ("\"snare.wav\" by bob (https://freesound.org/s/456/), license: CC0"));
+        }
+
         beginTest ("Default empty state has a preset with default values");
         {
             auto state = SourceHelpers::createDefaultEmptyState();
@@ -270,9 +294,10 @@ public:
     GraphHelpersTests() : juce::UnitTest ("Graph helpers", "Source") {}
 
     // Gain of juce::dsp::LadderFilter (as configured in the voices) for a quiet sine, measured after it settles
-    static double measureLadderGain (double frequency, float cutoff, float resonance, double sampleRate)
+    static double measureLadderGain (double frequency, float cutoff, float resonance, double sampleRate, int filterType = 0)
     {
         juce::dsp::LadderFilter<float> filter;
+        filter.setMode (SourceHelpers::ladderFilterModeForType (filterType));
         filter.prepare ({ sampleRate, 512, 1 });
         filter.setCutoffFrequencyHz (cutoff);
         filter.setResonance (resonance);
@@ -292,13 +317,14 @@ public:
         using namespace SourceHelpers;
         beginTest ("The filter response matches the ladder filter used by the voices");
         const double sampleRate = 48000.0;
-        for (float resonance : { 0.0f, 0.5f, 0.9f })
-            for (double frequency : { 100.0, 800.0, 1000.0, 2500.0, 8000.0 })
-            {
-                const double expected = juce::Decibels::gainToDecibels (measureLadderGain (frequency, 1000.0f, resonance, sampleRate));
-                const double computed = juce::Decibels::gainToDecibels (ladderFilterMagnitude (frequency, 1000.0, resonance, sampleRate));
-                expectWithinAbsoluteError (computed, expected, 0.5, "f=" + juce::String (frequency) + " res=" + juce::String (resonance));
-            }
+        for (int type : { (int) filterTypeLowPass, (int) filterTypeBandPass, (int) filterTypeHighPass })
+            for (float resonance : { 0.0f, 0.5f, 0.9f })
+                for (double frequency : { 100.0, 800.0, 1000.0, 2500.0, 8000.0 })
+                {
+                    const double expected = juce::Decibels::gainToDecibels (measureLadderGain (frequency, 1000.0f, resonance, sampleRate, type), -100.0);
+                    const double computed = juce::Decibels::gainToDecibels (ladderFilterMagnitude (frequency, 1000.0, resonance, sampleRate, type), -100.0);
+                    expectWithinAbsoluteError (computed, expected, 0.5, "type=" + juce::String (type) + " f=" + juce::String (frequency) + " res=" + juce::String (resonance));
+                }
 
         beginTest ("ADSR levels");
         expectWithinAbsoluteError (adsrLevelAt (0.05f, 0.1f, 0.2f, 0.5f, 0.3f, 1.0f), 0.5f, 1.0e-5f);   // Half of the attack

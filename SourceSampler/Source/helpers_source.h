@@ -17,6 +17,7 @@
 #include "drow_ValueTreeObjectList.h"
 #include <limits>
 #include <complex>
+#include <set>
 
 
 struct GlobalContextStruct {
@@ -143,13 +144,23 @@ namespace SourceHelpers
     }
 
     /** Manual slices (times in seconds) as stored in the "slices" property of sounds, and back. */
-    /** Magnitude response (linear gain) of the sounds' filter (juce::dsp::LadderFilter in its default LPF12 mode, with
-        its default drive of 1.2, for small signals) at the given frequency. Computed from the filter's difference
-        equations: four one-pole stages H1(z) = g (0.769 + 0.231 z^-1) / (1 - a1 z^-1), with a1 = exp(-2 pi fc / fs) and
-        g = 1 - a1, and the input a = dx - 4 k (d2 z^-1 e - 0.5 dx), where dx = d1 x, k = 0.1 + 0.9 resonance, e is the
-        output of the fourth stage and d1, d2 are the small-signal gains of the drive stages. The output is 1.2 times
-        the second stage's. */
-    inline double ladderFilterMagnitude (double frequencyHz, double cutoffHz, double resonance, double sampleRate)
+    /** Filter types of the sounds (the filterType parameter). */
+    enum FilterType { filterTypeLowPass = 0, filterTypeBandPass = 1, filterTypeHighPass = 2 };
+    inline juce::dsp::LadderFilterMode ladderFilterModeForType (int filterType)
+    {
+        if (filterType == filterTypeBandPass) return juce::dsp::LadderFilterMode::BPF12;
+        if (filterType == filterTypeHighPass) return juce::dsp::LadderFilterMode::HPF12;
+        return juce::dsp::LadderFilterMode::LPF12;
+    }
+
+    /** Magnitude response (linear gain) of the sounds' filter (juce::dsp::LadderFilter in the 12 dB/octave mode of the
+        filter type, with its default drive of 1.2, for small signals) at the given frequency. Computed from the filter's
+        difference equations: four one-pole stages H1(z) = g (0.769 + 0.231 z^-1) / (1 - a1 z^-1), with
+        a1 = exp(-2 pi fc / fs) and g = 1 - a1, and the input a = dx - 4 k (d2 z^-1 e - comp dx), where dx = d1 x,
+        k = 0.1 + 0.9 resonance, e is the output of the fourth stage and d1, d2 are the small-signal gains of the drive
+        stages. The output is 1.2 times: the second stage (low-pass, comp 0.5), the first minus the second (band-pass,
+        comp 0.5) or a - 2 b + c (high-pass, comp 0). */
+    inline double ladderFilterMagnitude (double frequencyHz, double cutoffHz, double resonance, double sampleRate, int filterType = filterTypeLowPass)
     {
         using C = std::complex<double>;
         const double a1 = std::exp (-2.0 * juce::MathConstants<double>::pi * juce::jmax (0.001, cutoffHz) / sampleRate);
@@ -160,8 +171,16 @@ namespace SourceHelpers
         const C h2 = h1 * h1;
         auto driveGain = [] (double drive) { return drive * (std::pow (drive, -2.642) * 0.6103 + 0.3903); };
         const double d1 = driveGain (1.2), d2 = driveGain (1.2 * 0.04 + 0.96);
-        const C a = d1 * (1.0 + 2.0 * k) / (1.0 + 4.0 * k * d2 * zInv * h2 * h2);
-        return std::abs (1.2 * h2 * a);
+        const double comp = filterType == filterTypeHighPass ? 0.0 : 0.5;
+        const C a = d1 * (1.0 + 4.0 * k * comp) / (1.0 + 4.0 * k * d2 * zInv * h2 * h2);
+        C output;
+        if (filterType == filterTypeBandPass)
+            output = h1 - h2;                    // b - c
+        else if (filterType == filterTypeHighPass)
+            output = 1.0 - 2.0 * h1 + h2;        // a - 2 b + c
+        else
+            output = h2;                         // c
+        return std::abs (1.2 * a * output);
     }
 
     inline bool sameAdsrParameters (const juce::ADSR::Parameters& a, const juce::ADSR::Parameters& b)
@@ -353,6 +372,7 @@ namespace SourceHelpers
         sound.setProperty (SourceIDs::freezePlayheadSpeed, 100.0f, nullptr);
         sound.setProperty (SourceIDs::filterCutoff, 20000.0f, nullptr);
         sound.setProperty (SourceIDs::filterRessonance, 0.0f, nullptr);
+        sound.setProperty (SourceIDs::filterType, 0, nullptr);
         sound.setProperty (SourceIDs::filterKeyboardTracking, 0.0f, nullptr);
         sound.setProperty (SourceIDs::filterAttack, 0.01f, nullptr);
         sound.setProperty (SourceIDs::filterDecay, 0.0f, nullptr);
@@ -836,6 +856,36 @@ namespace SourceHelpers
                 return "CC " + parts[0].toUpperCase() + (parts.size() >= 2 ? " " + parts[1] : juce::String());
         }
         return licenseURL;
+    }
+
+    /** Attribution text for the sounds of a preset (to credit their authors): one line per Freesound sound with its
+        name, author, link and license (e.g. "kick.wav" by user (https://freesound.org/s/123/), license: CC BY 4.0, with
+        the license's URL). Samples that are not from Freesound and repeated sounds are skipped. */
+    inline juce::String getAttributionText (const juce::ValueTree& presetState)
+    {
+        juce::StringArray lines;
+        std::set<int> added;
+        for (const auto& sound : presetState)
+        {
+            if (! sound.hasType (SourceIDs::SOUND))
+                continue;
+            for (const auto& sample : sound)
+            {
+                if (! sample.hasType (SourceIDs::SOUND_SAMPLE))
+                    continue;
+                const int id = sample.getProperty (SourceIDs::soundId, -1);
+                if (id <= 0 || ! added.insert (id).second)
+                    continue;
+                const auto license = sample.getProperty (SourceIDs::license).toString();
+                lines.add ("\"" + sample.getProperty (SourceIDs::name).toString() + "\" by " + sample.getProperty (SourceIDs::username).toString()
+                           + " (https://freesound.org/s/" + juce::String (id) + "/), license: " + getShortLicenseName (license)
+                           + (license.startsWith ("http") ? " (" + license + ")" : juce::String()));
+            }
+        }
+        if (lines.isEmpty())
+            return {};
+        lines.insert (0, "Sounds from Freesound (https://freesound.org):");
+        return lines.joinIntoString ("\n");
     }
 
     /** Freesound previews moved from freesound.org/data/previews/ to cdn.freesound.org/previews/. The old URLs (stored

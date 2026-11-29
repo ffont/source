@@ -252,6 +252,7 @@ inline float playheadPosition = 0.0f;
 inline float freezePlayheadSpeed = 100.0f;
 inline float filterCutoff = 20000.0f;
 inline float filterRessonance = 0.0f;
+inline int filterType = 0;
 inline float filterKeyboardTracking = 0.0f;
 inline float filterAttack = 0.01f;
 inline float filterDecay = 0.0f;
@@ -427,6 +428,7 @@ DECLARE_ID (playheadPosition)
 DECLARE_ID (freezePlayheadSpeed)
 DECLARE_ID (filterCutoff)
 DECLARE_ID (filterRessonance)
+DECLARE_ID (filterType)
 DECLARE_ID (filterKeyboardTracking)
 DECLARE_ID (filterAttack)
 DECLARE_ID (filterDecay)
