@@ -96,7 +96,7 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
 
 - Add tests for engine changes (`Tests/`), run the full test executable before committing, and build the other
   affected targets (AU/VST3 for processor changes, the iPad build for `SOURCE_LINK`/iOS code).
-- Work on a feature branch; the user asks explicitly before merging into `master` or pushing.
+- Work directly on `master` (feature branches are not needed, use one only for large or risky changes or when the user asks). Commit there, but push only when the user asks.
 - Never commit `api_key.h`, tokens or other secrets. Never set GitHub secrets yourself (the user does it).
 - Keep `DEVELOPERS.md` (and `README.md` for user-visible features) in sync with changes.
 - Licensing: Link is GPL (fine for builds made from source; not App Store compatible as is).
