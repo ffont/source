@@ -5,7 +5,8 @@
 # was added after the release was made), choosing the platforms to build.
 #
 # The Freesound API key is read from the FREESOUND_API_KEY repository secret (without it, searching Freesound won't
-# work in these builds).
+# work in these builds), and the client ID of the same application from FREESOUND_CLIENT_ID (without it, logging in to
+# Freesound is not available).
 #
 # NOTE: the file keeps its original name (linux-release.yml) because make_release.sh and manual runs refer to it.
 
@@ -66,9 +67,10 @@ jobs:
           CC: gcc-12
           CXX: g++-12
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
+          FREESOUND_CLIENT_ID: ${{ secrets.FREESOUND_CLIENT_ID }}
         run: |
           if [ -n "$FREESOUND_API_KEY" ]; then
-            export CMAKE_ARGS="-DSOURCE_FREESOUND_API_KEY=$FREESOUND_API_KEY"
+            export CMAKE_ARGS="-DSOURCE_FREESOUND_API_KEY=$FREESOUND_API_KEY -DSOURCE_FREESOUND_CLIENT_ID=$FREESOUND_CLIENT_ID"
           else
             echo "::warning::The FREESOUND_API_KEY secret is not set: searching Freesound won't work in this build"
           fi
@@ -105,9 +107,10 @@ jobs:
         working-directory: SourceSampler
         env:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
+          FREESOUND_CLIENT_ID: ${{ secrets.FREESOUND_CLIENT_ID }}
         run: |
           if [ -n "$FREESOUND_API_KEY" ]; then
-            export CMAKE_ARGS="-DSOURCE_FREESOUND_API_KEY=$FREESOUND_API_KEY"
+            export CMAKE_ARGS="-DSOURCE_FREESOUND_API_KEY=$FREESOUND_API_KEY -DSOURCE_FREESOUND_CLIENT_ID=$FREESOUND_CLIENT_ID"
           else
             echo "::warning::The FREESOUND_API_KEY secret is not set: searching Freesound won't work in this build"
           fi

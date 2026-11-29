@@ -119,6 +119,56 @@ public:
             expectEquals (TestUtils::rms (f.process ({}, 2)), 0.0f);
         }
 
+        beginTest ("Freesound login: helpers");
+        {
+            expectEquals (FreesoundAuth::extractCode ("  abc123 \n"), juce::String ("abc123"));
+            expectEquals (FreesoundAuth::extractCode ("https://freesound.org/home/app_permissions/permission_granted/?code=xyz789&state=1"), juce::String ("xyz789"));
+            expect (FreesoundAuth::getAuthorizeURL ("myid").contains ("client_id=myid"));
+            const auto tokens = FreesoundAuth::parseTokenResponse (juce::JSON::parse (R"({"access_token": "A", "refresh_token": "R", "expires_in": 86400})"), 1000);
+            expect (tokens.isValid());
+            expectEquals (tokens.expiresAtMs, (juce::int64) 1000 + 86400 * 1000);
+            expect (! tokens.needsRefresh (1000), "A new token doesn't need refreshing");
+            expect (tokens.needsRefresh (1000 + 86400 * 1000 - 30 * 60 * 1000), "Refreshed within the hour before it expires");
+            expect (! FreesoundAuth::parseTokenResponse (juce::JSON::parse (R"({"error": "invalid_grant"})"), 0).isValid());
+        }
+
+        beginTest ("Freesound login: tokens are saved with the global settings, logout forgets them");
+        {
+            TestUtils::TemporaryFolder folder;
+            {
+                SourceSampler sampler (folder.folder);
+                expect (! sampler.isLoggedInToFreesound());
+                expect (sampler.state.getProperty (SourceIDs::freesoundUsername).toString().isEmpty());
+                expect (sampler.state.getProperty (SourceIDs::freesoundLoginStatus).toString().isEmpty());
+                sampler.setFreesoundLogin ({ "ACCESS", "REFRESH", juce::Time::currentTimeMillis() + 3600 * 1000 * 24 }, "alice");
+                expect (sampler.isLoggedInToFreesound());
+                expectEquals (sampler.state.getProperty (SourceIDs::freesoundUsername).toString(), juce::String ("alice"));
+                expect (! sampler.state.hasProperty (SourceIDs::freesoundRefreshToken), "The refresh token is not in the state");
+            }
+            {
+                SourceSampler sampler (folder.folder);  // A new session: the login is remembered
+                expect (sampler.isLoggedInToFreesound());
+                expectEquals (sampler.state.getProperty (SourceIDs::freesoundUsername).toString(), juce::String ("alice"));
+                sampler.actionListenerCallback (SourceHelpers::serializeAction (ACTION_FREESOUND_LOGOUT, {}));
+                expect (! sampler.isLoggedInToFreesound());
+            }
+            {
+                SourceSampler sampler (folder.folder);
+                expect (! sampler.isLoggedInToFreesound(), "Logging out is remembered too");
+                expect (sampler.state.getProperty (SourceIDs::freesoundUsername).toString().isEmpty());
+            }
+        }
+
+        beginTest ("Freesound login without a client ID explains it");
+        {
+            if (! SourceSampler::isFreesoundLoginConfigured())
+            {
+                Fixture f;
+                f.send (ACTION_FREESOUND_LOGIN, { "somecode" });
+                expect (f.sampler.state.getProperty (SourceIDs::freesoundLoginStatus).toString().contains ("not available"));
+            }
+        }
+
         beginTest ("CPU load and memory are measured (for the meter in the header)");
         {
             Fixture f;

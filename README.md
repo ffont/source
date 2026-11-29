@@ -164,7 +164,7 @@ SOURCE can also run as a standalone app or as an audio plugin in desktop/laptop 
 
 **FX**: effects applied to the output of the sampler: drive, chorus, phaser, delay, reverb and compressor. Effects settings are saved with the presets.
 
-**Settings**: the MIDI input channel and MPE, the audio and MIDI devices (standalone app) and Ableton Link (iPad).
+**Settings**: the MIDI input channel and MPE, your Freesound account (log in to download the sounds in full quality instead of the previews), the audio and MIDI devices (standalone app) and Ableton Link (iPad).
 
 <p align="center">
 <img src="docs/screenshot-fx.png" width="800" />

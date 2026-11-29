@@ -114,6 +114,8 @@
 #define ACTION_PLAY_SOUND_FILE_FROM_PATH "/play_sound_from_path"
 #define ACTION_SET_USE_ORIGINAL_FILES_PREFERENCE "/set_use_original_files"
 #define ACTION_SET_FREESOUND_OAUTH_TOKEN "/set_oauth_token"
+#define ACTION_FREESOUND_LOGIN "/freesound_login"    // code: logs in to Freesound with an OAuth authorization code (or the URL that contains it)
+#define ACTION_FREESOUND_LOGOUT "/freesound_logout"  // forgets the Freesound tokens
 #define ACTION_SET_GLOBAL_MIDI_IN_CHANNEL "/set_midi_in_channel"
 #define ACTION_NOTE_ON "/note_on"
 #define ACTION_NOTE_OFF "/note_off"
@@ -368,6 +370,10 @@ DECLARE_ID (globalMidiInChannel)
 DECLARE_ID (numVoices)
 DECLARE_ID (useOriginalFilesPreference)
 DECLARE_ID (freesoundOauthAccessToken)
+DECLARE_ID (freesoundRefreshToken)
+DECLARE_ID (freesoundTokenExpiresAt)
+DECLARE_ID (freesoundUsername)
+DECLARE_ID (freesoundLoginStatus)
 
 DECLARE_ID (sourceDataLocation)
 DECLARE_ID (soundsDownloadLocation)

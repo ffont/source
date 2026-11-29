@@ -12,6 +12,9 @@
 #ifndef FREESOUND_API_KEY
 #include "api_key.h"
 #endif
+#ifndef FREESOUND_CLIENT_ID
+#define FREESOUND_CLIENT_ID ""  // Client ID of the Freesound API application (needed to log in, see FreesoundAuth.h)
+#endif
 #include <chrono>
 #include <climits>  // for using INT_MAX
 #include <random> // for using shuffle
@@ -102,6 +105,11 @@ void SourceSampler::bindState()
     useOriginalFilesPreference.referTo(state, SourceIDs::useOriginalFilesPreference, nullptr, SourceDefaults::useOriginalFilesPreference);
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::freesoundOauthAccessToken, SourceDefaults::freesoundOauthAccessToken);
     freesoundOauthAccessToken.referTo(state, SourceIDs::freesoundOauthAccessToken, nullptr, SourceDefaults::freesoundOauthAccessToken);
+    SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::freesoundUsername, juce::String());
+    freesoundUsername.referTo(state, SourceIDs::freesoundUsername, nullptr, juce::String());
+    SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::freesoundLoginStatus, juce::String());
+    freesoundLoginStatus.referTo(state, SourceIDs::freesoundLoginStatus, nullptr, juce::String());
+    freesoundLoginStatus = juce::String();  // Only for the current session
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::mpeEnabled, SourceDefaults::mpeEnabled);
     mpeEnabled.referTo(state, SourceIDs::mpeEnabled, nullptr, SourceDefaults::mpeEnabled);
     SourceHelpers::addPropertyWithDefaultValueIfNotExisting(state, SourceIDs::mpePitchBendRange, SourceDefaults::mpePitchBendRange);
@@ -752,6 +760,9 @@ void SourceSampler::saveGlobalPersistentStateToFile()
     settings.setProperty(SourceIDs::latestLoadedPresetIndex, currentPresetIndex.get(), nullptr);
     settings.setProperty(SourceIDs::useOriginalFilesPreference, useOriginalFilesPreference.get(), nullptr);
     settings.setProperty(SourceIDs::freesoundOauthAccessToken, freesoundOauthAccessToken.get(), nullptr);
+    settings.setProperty(SourceIDs::freesoundRefreshToken, freesoundRefreshToken, nullptr);
+    settings.setProperty(SourceIDs::freesoundTokenExpiresAt, freesoundTokenExpiresAt, nullptr);
+    settings.setProperty(SourceIDs::freesoundUsername, freesoundUsername.get(), nullptr);
     settings.setProperty(SourceIDs::mpeEnabled, mpeEnabled.get(), nullptr);
     settings.setProperty(SourceIDs::mpePitchBendRange, mpePitchBendRange.get(), nullptr);
     settings.setProperty(SourceIDs::bpm, bpm.get(), nullptr);
@@ -798,6 +809,9 @@ void SourceSampler::loadGlobalPersistentStateFromFile()
             if (settings.hasProperty(SourceIDs::freesoundOauthAccessToken)){
                 freesoundOauthAccessToken = settings.getProperty(SourceIDs::freesoundOauthAccessToken).toString();
             }
+            freesoundRefreshToken = settings.getProperty(SourceIDs::freesoundRefreshToken).toString();
+            freesoundTokenExpiresAt = (juce::int64) settings.getProperty(SourceIDs::freesoundTokenExpiresAt, 0);
+            freesoundUsername = settings.getProperty(SourceIDs::freesoundUsername).toString();
         }
     }
 }
@@ -962,6 +976,12 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
         juce::String preference = parameters[0];
         useOriginalFilesPreference = preference;
         saveGlobalPersistentStateToFile();
+    }
+    else if (actionName == ACTION_FREESOUND_LOGIN){
+        loginToFreesound(parameters[0]);
+    }
+    else if (actionName == ACTION_FREESOUND_LOGOUT){
+        logoutFromFreesound();
     }
     else if (actionName == ACTION_SET_FREESOUND_OAUTH_TOKEN){
         juce::String oauthToken = parameters[0];
@@ -1802,8 +1822,113 @@ double SourceSampler::getStartTime(){
     return startTime;
 }
 
+bool SourceSampler::isFreesoundLoginConfigured()
+{
+    return juce::String(FREESOUND_CLIENT_ID).isNotEmpty();
+}
+
+juce::String SourceSampler::getFreesoundAuthorizeURL()
+{
+    return FreesoundAuth::getAuthorizeURL(FREESOUND_CLIENT_ID);
+}
+
+void SourceSampler::setFreesoundLogin(const FreesoundAuth::Tokens& tokens, const juce::String& username)
+{
+    // Message thread
+    freesoundOauthAccessToken = tokens.accessToken;
+    freesoundRefreshToken = tokens.refreshToken;
+    freesoundTokenExpiresAt = tokens.expiresAtMs;
+    if (username.isNotEmpty())
+        freesoundUsername = username;
+    freesoundLoginStatus = "";
+    saveGlobalPersistentStateToFile();
+}
+
+void SourceSampler::loginToFreesound(const juce::String& pastedCode)
+{
+    // Message thread. The code is exchanged for tokens (and the username asked) in a background thread.
+    const auto code = FreesoundAuth::extractCode(pastedCode);
+    if (code.isEmpty() || freesoundRequestInProgress)
+        return;
+    if (!isFreesoundLoginConfigured()){
+        freesoundLoginStatus = "Logging in is not available in this build (no Freesound client ID)";
+        return;
+    }
+    freesoundRequestInProgress = true;
+    freesoundLoginStatus = "Logging in...";
+    juce::WeakReference<SourceSampler> weak = weakThis;
+    juce::Thread::launch([weak, code]{
+        const auto response = FreesoundAuth::requestTokens(FREESOUND_CLIENT_ID, FREESOUND_API_KEY, "authorization_code", code);
+        const auto tokens = FreesoundAuth::parseTokenResponse(response.json, juce::Time::currentTimeMillis());
+        juce::String username;
+        if (tokens.isValid())
+            username = FreesoundAuth::requestMe(tokens.accessToken).json.getProperty("username", {}).toString();
+        const auto error = tokens.isValid() ? juce::String() : response.getError();
+        juce::MessageManager::callAsync([weak, tokens, username, error]{
+            if (auto* sampler = weak.get()){
+                sampler->freesoundRequestInProgress = false;
+                if (tokens.isValid())
+                    sampler->setFreesoundLogin(tokens, username.isNotEmpty() ? username : juce::String("(unknown user)"));
+                else
+                    sampler->freesoundLoginStatus = "Login failed. " + error;
+            }
+        });
+    });
+}
+
+void SourceSampler::refreshFreesoundTokens()
+{
+    // Message thread (called by the timer when the access token is about to expire)
+    if (freesoundRefreshToken.isEmpty() || freesoundRequestInProgress || !isFreesoundLoginConfigured())
+        return;
+    freesoundRequestInProgress = true;
+    juce::WeakReference<SourceSampler> weak = weakThis;
+    const auto refreshToken = freesoundRefreshToken;
+    juce::Thread::launch([weak, refreshToken]{
+        const auto response = FreesoundAuth::requestTokens(FREESOUND_CLIENT_ID, FREESOUND_API_KEY, "refresh_token", refreshToken);
+        const auto tokens = FreesoundAuth::parseTokenResponse(response.json, juce::Time::currentTimeMillis());
+        const int status = response.status;
+        juce::MessageManager::callAsync([weak, tokens, status]{
+            if (auto* sampler = weak.get()){
+                sampler->freesoundRequestInProgress = false;
+                if (tokens.isValid()){
+                    sampler->setFreesoundLogin(tokens, {});
+                } else if (status >= 400 && status < 500){
+                    // The refresh token is not valid any more (revoked or expired): log out
+                    sampler->logoutFromFreesound();
+                    sampler->freesoundLoginStatus = "The Freesound login expired, please log in again";
+                } else {
+                    // No connection (or a server error): try again later
+                    sampler->freesoundTokenExpiresAt = juce::jmax(sampler->freesoundTokenExpiresAt, juce::Time::currentTimeMillis() - 50 * 60 * 1000);
+                }
+            }
+        });
+    });
+}
+
+void SourceSampler::logoutFromFreesound()
+{
+    freesoundOauthAccessToken = "";
+    freesoundRefreshToken = "";
+    freesoundTokenExpiresAt = 0;
+    freesoundUsername = "";
+    freesoundLoginStatus = "";
+    saveGlobalPersistentStateToFile();
+}
+
 void SourceSampler::timerCallback()
 {
+    // Refresh the Freesound access token before it expires (checked every few minutes)
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        if (now - lastFreesoundTokenCheckTime > 5 * 60 * 1000.0 || lastFreesoundTokenCheckTime == 0.0){
+            lastFreesoundTokenCheckTime = now;
+            FreesoundAuth::Tokens current { freesoundOauthAccessToken.get(), freesoundRefreshToken, freesoundTokenExpiresAt };
+            if (current.needsRefresh(juce::Time::currentTimeMillis()))
+                refreshFreesoundTokens();
+        }
+    }
+
     // Session autosave (debounced so we don't write on every slider movement or download progress update)
     if (sessionNeedsSaving && (juce::Time::getMillisecondCounterHiRes() - lastStateChangeTime) > SESSION_AUTOSAVE_DELAY_MS){
         saveSessionNow();
