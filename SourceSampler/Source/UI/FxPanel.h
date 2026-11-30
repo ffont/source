@@ -55,7 +55,8 @@ private:
         TouchSafeSlider slider;
     };
 
-    /** Gain reduction of the compressor: a bar from 0 to -maxDb (drops instantly, recovers smoothly) and the value. */
+    /** Gain reduction of the compressor: a bar growing from the right (0 dB) to the left (-maxDb), dropping instantly and
+        recovering smoothly, and the value. */
     struct GainReductionMeter : public juce::Component, public juce::SettableTooltipClient
     {
         GainReductionMeter() { setTooltip ("Gain reduction applied by the compressor"); }
@@ -77,7 +78,9 @@ private:
             g.setColour (SourceColours::control);
             g.fillRoundedRectangle (bar, 3.0f);
             g.setColour (SourceColours::warning);
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (-shown / maxDb)), 3.0f);
+            // From the right (0 dB) to the left, as gain reduction meters usually do
+            const float width = bar.getWidth() * (-shown / maxDb);
+            g.fillRoundedRectangle (bar.withTrimmedLeft (bar.getWidth() - width), 3.0f);
             g.setColour (SourceColours::dimText);
             g.setFont (juce::Font (juce::FontOptions (12.0f)));
             g.drawText (shown == 0.0f ? juce::String ("0.0 dB") : juce::String (shown, 1) + " dB", text, juce::Justification::centredRight);
