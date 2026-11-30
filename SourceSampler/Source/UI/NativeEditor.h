@@ -151,6 +151,7 @@ private:
     // Preset controls (in the header)
     PresetSlotsComboBox presetSlotsCombo;
     juce::TextEditor presetNameEditor;
+    juce::Label presetModifiedLabel { {}, "*" };  // Shown when the preset has unsaved changes
     juce::TextButton savePresetButton { "Save" }, saveToPresetButton { "Save to..." };
     IconButton previousPresetButton { "Previous preset", IconButton::Icon::previous };
     IconButton nextPresetButton { "Next preset", IconButton::Icon::next };

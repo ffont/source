@@ -247,6 +247,9 @@ public:
     double getCurrentBpm() const noexcept { return currentBpm.load(std::memory_order_relaxed); }
     /** Gain reduction of the compressor effect in the last block (dB, <= 0), for the UI's meter. */
     float getCompressorGainReductionDb() const noexcept { return sampler.getCompressorGainReductionDb(); }
+    /** Whether the current preset was modified since it was loaded or saved (message thread). Changes of runtime-only
+        properties (downloads, loading) don't count. */
+    bool isPresetModified() const noexcept { return presetModified; }
     TempoSource getTempoSource() const noexcept { return (TempoSource)tempoSource.load(std::memory_order_relaxed); }
     /** Calls callback (voiceIndex, voice) for each voice currently playing the sound with the given UUID (e.g. to
         read the history of its modulators). */
@@ -295,6 +298,10 @@ protected:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void valueTreeChildAdded (juce::ValueTree& parentTree, juce::ValueTree&) override;
     void valueTreeChildRemoved (juce::ValueTree& parentTree, juce::ValueTree&, int) override;
+    /** Marks the preset as modified if the tree is (in) the preset and the property is not a runtime-only one. */
+    void notePresetChange (const juce::ValueTree& tree, const juce::Identifier& property = {});
+    bool presetModified = false;
+    int presetLoadingDepth = 0;  // Changes while a preset loads don't count
     void valueTreeChildOrderChanged (juce::ValueTree& parentTree, int, int) override;
     void valueTreeParentChanged (juce::ValueTree&) override;
 

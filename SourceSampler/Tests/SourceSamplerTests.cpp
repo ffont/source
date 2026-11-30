@@ -268,6 +268,30 @@ public:
            #endif
         }
 
+        beginTest ("The preset is marked as modified when it changes, not by loading sounds; saving or loading clears it");
+        {
+            Fixture f;
+            f.send (ACTION_LOAD_PRESET, { "9" });  // Empty
+            expect (! f.sampler.isPresetModified(), "A loaded preset is not modified");
+            auto sound = f.addLocalSound ("a", 440.0);
+            expect (f.sampler.isPresetModified(), "Adding a sound modifies the preset");
+            f.send (ACTION_SAVE_PRESET, { "Saved", "9" });
+            expect (! f.sampler.isPresetModified(), "Saving clears it");
+
+            f.send (ACTION_LOAD_PRESET, { "9" });
+            sound = f.preset().getChild (0);
+            expect (TestUtils::runMessageLoopUntil ([sound] { return (bool) sound.getProperty (SourceIDs::allSoundsLoaded); }));
+            f.process ({}, 4);
+            expect (! f.sampler.isPresetModified(), "Loading the preset and its sounds doesn't modify it");
+
+            f.send (ACTION_SET_SOUND_PARAMETER_FLOAT, { sound.getProperty (SourceIDs::uuid).toString(), "gain", "-6" });
+            expect (f.sampler.isPresetModified(), "Changing a parameter modifies it");
+            f.send (ACTION_LOAD_PRESET, { "9" });
+            expect (! f.sampler.isPresetModified(), "Loading clears it");
+            f.send (ACTION_SET_FX_PARAMETER, { "fxDelayEnabled", "1" });
+            expect (f.sampler.isPresetModified(), "Effects are part of the preset");
+        }
+
         beginTest ("Presets can be saved and loaded");
         {
             Fixture f;

@@ -102,7 +102,7 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     setupNumberSlider (minDurationSlider, 0.0, 300.0, 0.1, lastOptions.minDuration, searchCard);
     setupLabel (durationToLabel, "to", searchCard);
     durationToLabel.setJustificationType (juce::Justification::centred);
-    setupNumberSlider (maxDurationSlider, 0.0, 300.0, 0.1, lastOptions.maxDuration > 0.0f ? lastOptions.maxDuration : 10.0, searchCard);
+    setupNumberSlider (maxDurationSlider, 0.0, 300.0, 0.1, lastOptions.maxDuration > 0.0f ? lastOptions.maxDuration : 0.5, searchCard);
     maxDurationSlider.setTooltip ("Maximum duration (0 for no maximum)");
 
     setupLabel (maxResultsLabel, "Results", searchCard);

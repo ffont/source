@@ -299,6 +299,12 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     presetNameEditor.setTooltip ("Preset name (saved with \"Save\")");
     presetNameEditor.onReturnKey = [this] { savePresetButton.triggerClick(); };
     content.addAndMakeVisible (presetNameEditor);
+    presetModifiedLabel.setFont (juce::Font (juce::FontOptions (18.0f, juce::Font::bold)));
+    presetModifiedLabel.setColour (juce::Label::textColourId, SourceColours::warning);
+    presetModifiedLabel.setJustificationType (juce::Justification::centred);
+    presetModifiedLabel.setBorderSize ({});
+    presetModifiedLabel.setTooltip ("The preset has changes that are not saved (Save to keep them)");
+    content.addChildComponent (presetModifiedLabel);
     content.addAndMakeVisible (savePresetButton);
     content.addAndMakeVisible (saveToPresetButton);
     content.addAndMakeVisible (previousPresetButton);
@@ -708,6 +714,8 @@ void SourceNativeEditor::timerCallback()
         updateFromState();
 
     // Volatile state
+    if (sourceSampler.isPresetModified() != presetModifiedLabel.isVisible())
+        presetModifiedLabel.setVisible (sourceSampler.isPresetModified());
     if (fxPanel.isVisible())
         fxPanel.setCompressorGainReduction (sourceSampler.getCompressorGainReductionDb());
     const auto voices = sourceSampler.getVoicesInfo();
@@ -893,7 +901,8 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
         saveToPresetButton.setBounds (row2.removeFromRight (66));
         row2.removeFromRight (2);
         savePresetButton.setBounds (row2.removeFromRight (44));
-        row2.removeFromRight (4);
+        presetModifiedLabel.setBounds (row2.removeFromRight (14));
+        row2.removeFromRight (2);
         presetNameEditor.setBounds (row2);
     }
     // Voices (with the buttons to change their number) in the remaining space, centred in the window if possible

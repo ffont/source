@@ -437,7 +437,8 @@ void SourceSampler::saveCurrentPresetToFile (const juce::String& _presetName, in
             location.deleteFile();
         }
         DBG("Saving preset to: " + location.getFullPathName());
-        xml->writeTo(location);
+        if (xml->writeTo(location))
+            presetModified = false;
     }
 }
 
@@ -558,6 +559,7 @@ void SourceSampler::loadPresetFromIndex(int index)
 
 void SourceSampler::loadPresetFromStateInformation (juce::ValueTree _state)
 {
+    presetLoadingDepth += 1;  // The changes made while loading don't count as modifications of the preset
     // If sounds are currently loaded in the state, remove them all
     // This will trigger the deletion of SampleSound and SourceSamplerSound objects
     juce::ValueTree presetState = state.getChildWithName(SourceIDs::PRESET);
@@ -582,6 +584,8 @@ void SourceSampler::loadPresetFromStateInformation (juce::ValueTree _state)
     updateReverbParameters();
     sampler.setSamplerVoices(numVoices);
     setGlobalMidiInChannel(globalMidiInChannel);
+    presetLoadingDepth -= 1;
+    presetModified = false;
 }
 
 const juce::Array<juce::Identifier>& SourceSampler::getFreesoundAccountProperties()
@@ -2222,8 +2226,25 @@ void SourceSampler::sendWSMessage(const juce::OSCMessage& message)
 
 //==============================================================================
 
+void SourceSampler::notePresetChange (const juce::ValueTree& tree, const juce::Identifier& property)
+{
+    if (presetModified || presetLoadingDepth > 0)
+        return;
+    // Runtime-only properties (set while sounds download and load, or temporarily)
+    static const juce::Array<juce::Identifier> runtimeProperties {
+        SourceIDs::downloadProgress, SourceIDs::downloadCompleted, SourceIDs::downloadFailed, SourceIDs::filePath,
+        SourceIDs::localFileMissing, SourceIDs::previewURL, SourceIDs::usesPreview, SourceIDs::allSoundsLoaded,
+        SourceIDs::willBeDeleted, SourceIDs::findingSimilar, SourceIDs::duration };
+    if (property.isValid() && runtimeProperties.contains(property))
+        return;
+    const auto preset = state.getChildWithName(SourceIDs::PRESET);
+    if (preset.isValid() && (tree == preset || tree.isAChildOf(preset)))
+        presetModified = true;
+}
+
 void SourceSampler::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged, const juce::Identifier& property)
 {
+    notePresetChange(treeWhosePropertyHasChanged, property);
     if (sessionAutosaveFile != juce::File()){
         sessionNeedsSaving = true;
         lastStateChangeTime = juce::Time::getMillisecondCounterHiRes();
@@ -2257,6 +2278,7 @@ void SourceSampler::valueTreePropertyChanged (juce::ValueTree& treeWhoseProperty
 
 void SourceSampler::valueTreeChildAdded (juce::ValueTree& parentTree, juce::ValueTree& childWhichHasBeenAdded)
 {
+    notePresetChange(parentTree);
     if (sessionAutosaveFile != juce::File()){
         sessionNeedsSaving = true;
         lastStateChangeTime = juce::Time::getMillisecondCounterHiRes();
@@ -2286,6 +2308,7 @@ void SourceSampler::valueTreeChildAdded (juce::ValueTree& parentTree, juce::Valu
 
 void SourceSampler::valueTreeChildRemoved (juce::ValueTree& parentTree, juce::ValueTree& childWhichHasBeenRemoved, int indexFromWhichChildWasRemoved)
 {
+    notePresetChange(parentTree);
     if (sessionAutosaveFile != juce::File()){
         sessionNeedsSaving = true;
         lastStateChangeTime = juce::Time::getMillisecondCounterHiRes();
