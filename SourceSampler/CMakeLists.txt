@@ -1,5 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
 
+# Minimum OS versions. They must be set before project(), which creates CMAKE_OSX_DEPLOYMENT_TARGET as an empty cache
+# entry (empty means "the version of the system building it", so the builds didn't open on older systems). FORCE only
+# fills it when it is empty (e.g. existing build folders), so it can still be overridden with -D.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0" CACHE STRING "Minimum iOS version" FORCE)
+    endif()
+elseif(CMAKE_HOST_APPLE AND NOT CMAKE_SYSTEM_NAME)
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version" FORCE)
+    endif()
+endif()
+
 project(SourceSampler VERSION 1.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -8,10 +21,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(SOURCE_IOS TRUE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "16.0" CACHE STRING "Minimum iOS version")
-elseif(APPLE)
-    set(SOURCE_IOS FALSE)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 else()
     set(SOURCE_IOS FALSE)
 endif()

@@ -571,13 +571,19 @@ void SourceNativeEditor::showSaveToMenu()
         // Ask before replacing another preset
         const auto message = "Slot " + juce::String (index) + " has the preset \"" + safe->presetSlotNames[(size_t) index]
                              + "\". Do you want to replace it?";
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::WarningIcon, "Replace preset?",
-                                                                            message, "Replace", "Cancel", safe.getComponent()),
-                                      [safe, index] (int choice)
-                                      {
-                                          if (safe != nullptr && choice == 1)
-                                              safe->savePresetTo (index);
-                                      });
+        const auto options = juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::WarningIcon, "Replace preset?",
+                                                                       message, "Replace", "Cancel", safe.getComponent());
+        auto onChoice = [safe, index] (int choice)
+        {
+            if (safe != nullptr && choice == 1)
+                safe->savePresetTo (index);
+        };
+       #if JUCE_IOS
+        // A native alert: JUCE's AlertWindow is a separate window, which plugins (AUv3 app extensions) can't open
+        juce::NativeMessageBox::showForOptionsAsync (options, onChoice);
+       #else
+        juce::AlertWindow::showAsync (options, onChoice);
+       #endif
     });
 }
 

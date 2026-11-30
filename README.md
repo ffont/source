@@ -179,7 +179,7 @@ To use SOURCE, download the files for your system from the **[latest release](ht
 
 **macOS**
 
-The macOS builds (`SOURCE-<version>-macOS-universal-*.zip`) run on both Apple Silicon and Intel Macs. Unzip the files you need and copy them to these locations:
+The macOS builds (`SOURCE-<version>-macOS-universal-*.zip`) run on both Apple Silicon and Intel Macs, with macOS 10.15 (Catalina) or newer (11 or newer on Apple Silicon). Releases up to 1.2.1 required the macOS version of the computer that built them (they did not open on older systems). Unzip the files you need and copy them to these locations:
 
 * **Standalone app**: `SourceSampler.app` to `/Applications`.
 * **Audio Unit**: `SourceSampler.component` to `~/Library/Audio/Plug-Ins/Components` (or `/Library/Audio/Plug-Ins/Components` to install it for all users).

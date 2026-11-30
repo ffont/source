@@ -90,6 +90,19 @@ public:
         g.fillRoundedRectangle (bounds, 4.0f);
     }
 
+    juce::Component* getParentComponentForMenuOptions (const juce::PopupMenu::Options& options) override
+    {
+       #if JUCE_IOS
+        // On iOS, menus (combo boxes, pop-up menus) are shown inside the editor: plugins (AUv3 app extensions) can't
+        // open them as separate windows, so they would not appear
+        if (options.getParentComponent() == nullptr)
+            if (auto* target = options.getTargetComponent())
+                if (auto* top = target->getTopLevelComponent())
+                    return top;
+       #endif
+        return juce::LookAndFeel_V4::getParentComponentForMenuOptions (options);
+    }
+
     juce::Label* createSliderTextBox (juce::Slider& slider) override
     {
         auto* label = LookAndFeel_V4::createSliderTextBox (slider);
