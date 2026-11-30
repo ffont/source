@@ -7,7 +7,8 @@
     mapped to each key (SourceColours::voiceColour of its index), aligned with
     the keys. Keys mapped to several sounds are divided in equal bands (stacked
     vertically) with the colours of all of them; keys with no sound are left
-    empty.
+    empty. Dragging the row sideways (or scrolling over it) scrolls the
+    keyboard.
 
   ==============================================================================
 */
@@ -24,7 +25,7 @@ class KeyboardLayoutRow : public juce::Component,
 public:
     explicit KeyboardLayoutRow (juce::MidiKeyboardComponent& keyboardToFollow) : keyboard (keyboardToFollow)
     {
-        setInterceptsMouseClicks (false, false);
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
         startTimerHz (10);  // Follows the keyboard when it scrolls
     }
 
@@ -75,6 +76,43 @@ public:
         }
     }
 
+    // Dragging scrolls the keyboard: the keys follow the pointer (a white key per white key width dragged)
+    void mouseDown (const juce::MouseEvent&) override
+    {
+        dragStartLowestKey = keyboard.getLowestVisibleKey();
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        const float keyWidth = juce::jmax (1.0f, keyboard.getKeyWidth());
+        const int whiteKeys = juce::roundToInt ((float) -e.getDistanceFromDragStartX() / keyWidth);
+        const int newLowest = moveByWhiteKeys (dragStartLowestKey, whiteKeys);
+        if (newLowest != keyboard.getLowestVisibleKey())
+        {
+            keyboard.setLowestVisibleKey (newLowest);
+            lastLowestKey = keyboard.getLowestVisibleKey();
+            repaint();
+        }
+    }
+
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+    {
+        keyboard.mouseWheelMove (e.getEventRelativeTo (&keyboard), wheel);
+    }
+
+    /** The note that is the given number of white keys away from a note (towards higher notes if positive). */
+    static int moveByWhiteKeys (int note, int numWhiteKeys)
+    {
+        const int step = numWhiteKeys >= 0 ? 1 : -1;
+        for (int moved = 0; moved != numWhiteKeys && note + step >= 0 && note + step <= 127;)
+        {
+            note += step;
+            if (! juce::MidiMessage::isMidiNoteBlack (note))
+                moved += step;
+        }
+        return note;
+    }
+
 private:
     void timerCallback() override
     {
@@ -88,5 +126,5 @@ private:
 
     juce::MidiKeyboardComponent& keyboard;
     std::vector<juce::BigInteger> notesOfSounds;
-    int lastLowestKey = -1;
+    int lastLowestKey = -1, dragStartLowestKey = 0;
 };

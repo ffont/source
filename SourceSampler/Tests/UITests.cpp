@@ -12,6 +12,7 @@
 #include "UI/SoundGraphs.h"
 #include "UI/CCLicenseIcons.h"
 #include "UI/SoundListComponent.h"
+#include "UI/KeyboardLayoutRow.h"
 #include "SourceSampler.h"
 #include "TestUtils.h"
 
@@ -322,6 +323,45 @@ public:
 
 static LicenseIconTests licenseIconTests;
 static SoundListTests soundListTests;
+
+class KeyboardLayoutRowTests : public juce::UnitTest
+{
+public:
+    KeyboardLayoutRowTests() : juce::UnitTest ("Keyboard layout row", "Source") {}
+
+    void runTest() override
+    {
+        beginTest ("Moving by white keys");
+        expectEquals (KeyboardLayoutRow::moveByWhiteKeys (60, 1), 62);
+        expectEquals (KeyboardLayoutRow::moveByWhiteKeys (60, -1), 59);
+        expectEquals (KeyboardLayoutRow::moveByWhiteKeys (60, 7), 72);
+        expectEquals (KeyboardLayoutRow::moveByWhiteKeys (60, -7), 48);
+        expectEquals (KeyboardLayoutRow::moveByWhiteKeys (2, -10), 0, "Clamped");
+
+        beginTest ("Dragging the row scrolls the keyboard");
+        juce::MidiKeyboardState state;
+        juce::MidiKeyboardComponent keyboard (state, juce::MidiKeyboardComponent::horizontalKeyboard);
+        keyboard.setBounds (0, 20, 600, 80);
+        keyboard.setKeyWidth (20.0f);
+        keyboard.setLowestVisibleKey (48);
+        KeyboardLayoutRow row (keyboard);
+        row.setBounds (0, 0, 600, 20);
+        const juce::Point<float> start (300.0f, 10.0f);
+        auto drag = [&] (juce::Point<float> position)
+        {
+            const auto now = juce::Time::getCurrentTime();
+            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), position, {}, juce::MouseInputSource::defaultPressure,
+                                     0.0f, 0.0f, 0.0f, 0.0f, &row, &row, now, start, now, 1, true);
+        };
+        row.mouseDown (makeMouseEvent (row, start));
+        row.mouseDrag (drag ({ 240.0f, 10.0f }));  // 3 white keys to the left: the keyboard moves right
+        expectEquals (keyboard.getLowestVisibleKey(), 53);
+        row.mouseDrag (drag ({ 340.0f, 10.0f }));  // 2 white keys the other way from the start
+        expectEquals (keyboard.getLowestVisibleKey(), 45);
+    }
+};
+
+static KeyboardLayoutRowTests keyboardLayoutRowTests;
 static SoundMapTests soundMapTests;
 static SearchPanelTests searchPanelTests;
 static SpectrumPerformanceTests spectrumPerformanceTests;
