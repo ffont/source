@@ -141,9 +141,9 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     header.addColumn ({}, colourColumn, 26, 26, 26, juce::TableHeaderComponent::notResizableOrSortable);
     header.addColumn ("Name", nameColumn, 330, 120, 1000, sortable);
     header.addColumn ("User", userColumn, 150, 60, 400, sortable);
-    header.addColumn ("Duration", durationColumn, 80, 60, 120, sortable);
     header.addColumn ("License", licenseColumn, 76, 50, 200, sortable);  // Icons only
     header.addColumn ("Format", formatColumn, 70, 50, 100, sortable);
+    header.addColumn ("Duration", durationColumn, 80, 60, 120, sortable);
     header.addColumn ("Size", sizeColumn, 80, 50, 120, sortable);
     header.addColumn ({}, addColumn, 96, 96, 96, juce::TableHeaderComponent::notResizableOrSortable);
     header.setStretchToFitActive (true);
