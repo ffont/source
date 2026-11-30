@@ -72,7 +72,7 @@ struct FreesoundCustomFilter
 
 struct FreesoundSearchOptions
 {
-    enum class License { any, cc0, cc0OrAttribution, noNonCommercial };  // cc0OrAttribution: "CC0 + CC BY" (the Free Cultural Works licenses)
+    enum class License { any, cc0, cc0OrAttribution, noNonCommercial };  // cc0OrAttribution: "Allow commercial" in the UI (CC0 + CC BY); noNonCommercial is not offered in the UI any more
 
     juce::String query;
     License license = License::any;

@@ -90,11 +90,11 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     searchCard.addAndMakeVisible (searchButton);
 
     setupLabel (licenseLabel, "License", searchCard);
+    // Ids are FreesoundSearchOptions::License + 1 ("Allow commercial" is CC0 + CC BY)
     licenseCombo.addItem ("Any license", 1);
     licenseCombo.addItem ("CC0 only", 2);
-    licenseCombo.addItem ("CC0 + CC BY", 3);
-    licenseCombo.setTooltip ("License of the sounds. CC0 + CC BY: CC0 and Attribution (CC BY), the Free Cultural Works licenses, which allow any use, including commercial");
-    licenseCombo.addItem ("No NonCommercial", 4);
+    licenseCombo.addItem ("Allow commercial", 3);
+    licenseCombo.setTooltip ("License of the sounds. Allow commercial: CC0 and Attribution (CC BY), which allow any use, including commercial (CC BY requires crediting the author)");
     licenseCombo.setSelectedId ((int) lastOptions.license + 1, juce::dontSendNotification);
     searchCard.addAndMakeVisible (licenseCombo);
 
@@ -142,7 +142,7 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     header.addColumn ("Name", nameColumn, 330, 120, 1000, sortable);
     header.addColumn ("User", userColumn, 150, 60, 400, sortable);
     header.addColumn ("Duration", durationColumn, 80, 60, 120, sortable);
-    header.addColumn ("License", licenseColumn, 110, 60, 200, sortable);
+    header.addColumn ("License", licenseColumn, 76, 50, 200, sortable);  // Icons only
     header.addColumn ("Format", formatColumn, 70, 50, 100, sortable);
     header.addColumn ("Size", sizeColumn, 80, 50, 120, sortable);
     header.addColumn ({}, addColumn, 96, 96, 96, juce::TableHeaderComponent::notResizableOrSortable);

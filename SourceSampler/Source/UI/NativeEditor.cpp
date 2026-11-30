@@ -361,11 +361,11 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     querySoundsCard.addChildComponent (queryLoadingIndicator);
     querySoundsCard.addAndMakeVisible (queryFreesoundLogo);
     setupLabel (queryLicenseLabel, "License", querySoundsCard);
+    // Ids are FreesoundSearchOptions::License + 1 ("Allow commercial" is CC0 + CC BY)
     queryLicenseCombo.addItem ("Any license", 1);
     queryLicenseCombo.addItem ("CC0 only", 2);
-    queryLicenseCombo.addItem ("CC0 + CC BY", 3);
-    queryLicenseCombo.setTooltip ("License of the sounds. CC0 + CC BY: CC0 and Attribution (CC BY), the Free Cultural Works licenses, which allow any use, including commercial");
-    queryLicenseCombo.addItem ("No NonCommercial", 4);
+    queryLicenseCombo.addItem ("Allow commercial", 3);
+    queryLicenseCombo.setTooltip ("License of the sounds. Allow commercial: CC0 and Attribution (CC BY), which allow any use, including commercial (CC BY requires crediting the author)");
     queryLicenseCombo.setSelectedId (1, juce::dontSendNotification);
     querySoundsCard.addAndMakeVisible (queryLicenseCombo);
     for (const auto& name : FreesoundSearchOptions::getAcousticPropertyNames())

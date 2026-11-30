@@ -103,21 +103,21 @@ namespace CCLicenseIcons
         return getIconsWidth (licenseURL, size);
     }
 
-    /** The icons of a license followed by its short name ("CC BY 4.0"), left-aligned in the area. */
+    /** The icons of a license, left-aligned in the area (its short name, "CC BY 4.0", if it has no icons). */
     inline void drawLicense (juce::Graphics& g, const juce::String& licenseURL, juce::Rectangle<float> area, const juce::Font& font, juce::Colour colour)
     {
         const float size = juce::jmin (area.getHeight(), font.getHeight() * 1.05f);
-        const float iconsWidth = drawIcons (g, licenseURL, area, size, colour);
+        if (drawIcons (g, licenseURL, area, size, colour) > 0.0f)
+            return;
         g.setColour (colour);
         g.setFont (font);
-        g.drawText (SourceHelpers::getShortLicenseName (licenseURL), area.withTrimmedLeft (iconsWidth > 0.0f ? iconsWidth + size * 0.3f : 0.0f),
-                    juce::Justification::centredLeft, true);
+        g.drawText (SourceHelpers::getShortLicenseName (licenseURL), area, juce::Justification::centredLeft, true);
     }
 }
 
 
 /** A label for details like "by user | 2.5s | CC BY 4.0 | preview quality": when one of the parts is a license (set
-    with setDetails), the icons of the license are drawn before its name. */
+    with setDetails), the icons of the license are drawn instead of its name (the name is the tooltip). */
 class DetailsLabel : public juce::Label
 {
 public:
@@ -132,6 +132,7 @@ public:
         trailingText = suffix;
         fullText = parts.joinIntoString (separator) + suffix;
         setText (fullText, juce::dontSendNotification);  // Also for accessibility (and the text when setText is used later)
+        setTooltip (juce::isPositiveAndBelow (licenseIndex, parts.size()) ? "License: " + parts[licenseIndex] : juce::String());
         repaint();
     }
 
@@ -146,7 +147,7 @@ public:
         const auto font = getFont();
         const auto colour = findColour (juce::Label::textColourId);
         const float iconSize = font.getHeight() * 1.05f;
-        const float iconsWidth = CCLicenseIcons::getIconsWidth (licenseURL, iconSize) + iconSize * 0.3f;
+        const float iconsWidth = CCLicenseIcons::getIconsWidth (licenseURL, iconSize);
         auto area = getLocalBounds().toFloat().withTrimmedLeft ((float) getBorderSize().getLeft());
         auto textWidth = [&font] (const juce::String& text) { return juce::GlyphArrangement::getStringWidth (font, text); };
 
@@ -157,11 +158,12 @@ public:
         g.drawText (before, area.removeFromLeft (juce::jmin (beforeWidth, area.getWidth())), juce::Justification::centredLeft, true);
         if (area.getWidth() <= iconsWidth)
             return;
+        // The icons instead of the license's name, then the rest
         CCLicenseIcons::drawIcons (g, licenseURL, area, iconSize, colour);
         area.removeFromLeft (iconsWidth);
         g.setColour (colour);
         g.setFont (font);  // The icons change the font
-        const auto rest = parts.joinIntoString (separator, licenseIndex) + trailingText;
+        const auto rest = (licenseIndex + 1 < parts.size() ? separator + parts.joinIntoString (separator, licenseIndex + 1) : juce::String()) + trailingText;
         g.drawText (rest, area, juce::Justification::centredLeft, true);
     }
 
