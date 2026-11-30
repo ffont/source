@@ -11,6 +11,7 @@
 #include "UI/SearchPanel.h"
 #include "UI/SoundGraphs.h"
 #include "UI/CCLicenseIcons.h"
+#include "UI/SoundListComponent.h"
 #include "SourceSampler.h"
 #include "TestUtils.h"
 
@@ -290,7 +291,37 @@ public:
     }
 };
 
+class SoundListTests : public juce::UnitTest
+{
+public:
+    SoundListTests() : juce::UnitTest ("Sound list", "Source") {}
+
+    void runTest() override
+    {
+        beginTest ("A sound replaced in its place (e.g. by a similar one) stays selected; a removed one selects All sounds");
+        SoundListComponent list ({});
+        juce::ValueTree preset (SourceIDs::PRESET);
+        for (int i = 0; i < 3; ++i)
+            preset.addChild (SourceHelpers::createEmptySourceSoundState(), -1, nullptr);
+        list.updateFromState (preset);
+        const auto second = preset.getChild (1).getProperty (SourceIDs::uuid).toString();
+        list.selectSound (second);
+        expectEquals (list.getSelectedSoundUUID(), second);
+
+        auto replacement = SourceHelpers::createEmptySourceSoundState();
+        preset.removeChild (1, nullptr);
+        preset.addChild (replacement, 1, nullptr);
+        list.updateFromState (preset);
+        expectEquals (list.getSelectedSoundUUID(), replacement.getProperty (SourceIDs::uuid).toString());
+
+        preset.removeChild (1, nullptr);
+        list.updateFromState (preset);
+        expectEquals (list.getSelectedSoundUUID(), juce::String(), "Removed: All sounds");
+    }
+};
+
 static LicenseIconTests licenseIconTests;
+static SoundListTests soundListTests;
 static SoundMapTests soundMapTests;
 static SearchPanelTests searchPanelTests;
 static SpectrumPerformanceTests spectrumPerformanceTests;

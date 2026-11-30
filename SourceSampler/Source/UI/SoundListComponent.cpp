@@ -327,6 +327,11 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
     if (editingMappingUUID.isNotEmpty() && ! presetState.getChildWithProperty (SourceIDs::uuid, editingMappingUUID).isValid())
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SoundListComponent> (this)] { if (safe != nullptr) safe->setEditingMapping ({}); });
     const juce::String previouslySelected = getSelectedSoundUUID();
+    int previouslySelectedIndex = -1;
+    for (size_t i = 0; i < items.size(); ++i)
+        if (items[i].uuid == previouslySelected)
+            previouslySelectedIndex = (int) i;
+    const size_t previousNumItems = items.size();
     std::vector<SoundListItem> newItems;
     for (const auto& child : presetState)
         if (child.hasType (SourceIDs::SOUND))
@@ -353,7 +358,15 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
     listBox.updateContent();
 
     if (structureChanged)
-        selectSound (previouslySelected);  // Keep selection (falls back to "All sounds" if the sound is gone)
+    {
+        // Keep the selection. A sound replaced by another one in its place (e.g. by a similar sound, which gets a new
+        // UUID) stays selected; otherwise, if the sound is gone, "All sounds" is selected.
+        auto toSelect = previouslySelected;
+        const bool gone = std::none_of (items.begin(), items.end(), [&] (const SoundListItem& item) { return item.uuid == previouslySelected; });
+        if (gone && previouslySelectedIndex >= 0 && items.size() == previousNumItems)
+            toSelect = items[(size_t) previouslySelectedIndex].uuid;
+        selectSound (toSelect);
+    }
     listBox.repaint();
 }
 
