@@ -23,6 +23,8 @@ public:
 
     /** Updates the controls from the preset state (message thread). */
     void updateFromState (const juce::ValueTree& presetState);
+    /** Gain reduction of the compressor (dB, <= 0) for its meter (call it periodically). */
+    void setCompressorGainReduction (float db) { gainReductionMeter.setValue (db); }
     void resized() override;
 
 private:
@@ -53,6 +55,37 @@ private:
         TouchSafeSlider slider;
     };
 
+    /** Gain reduction of the compressor: a bar from 0 to -maxDb (drops instantly, recovers smoothly) and the value. */
+    struct GainReductionMeter : public juce::Component, public juce::SettableTooltipClient
+    {
+        GainReductionMeter() { setTooltip ("Gain reduction applied by the compressor"); }
+        void setValue (float db)
+        {
+            const float target = juce::jlimit (-maxDb, 0.0f, db);
+            const float newValue = target < shown ? target : shown + (target - shown) * 0.2f;  // Fast attack, smooth release
+            if (std::abs (newValue - shown) > 0.01f || (newValue == 0.0f) != (shown == 0.0f))
+            {
+                shown = std::abs (newValue) < 0.05f ? 0.0f : newValue;
+                repaint();
+            }
+        }
+        void paint (juce::Graphics& g) override
+        {
+            auto b = getLocalBounds().toFloat();
+            auto text = b.removeFromRight (64.0f);
+            auto bar = b.withSizeKeepingCentre (b.getWidth(), 8.0f);
+            g.setColour (SourceColours::control);
+            g.fillRoundedRectangle (bar, 3.0f);
+            g.setColour (SourceColours::warning);
+            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (-shown / maxDb)), 3.0f);
+            g.setColour (SourceColours::dimText);
+            g.setFont (juce::Font (juce::FontOptions (12.0f)));
+            g.drawText (shown == 0.0f ? juce::String ("0.0 dB") : juce::String (shown, 1) + " dB", text, juce::Justification::centredRight);
+        }
+        static constexpr float maxDb = 24.0f;
+        float shown = 0.0f;
+    };
+
     void sendParameter (int paramIndex, float value);
     void sendReverbParameters();
     void layoutCard (EffectCard& effect);
@@ -62,6 +95,8 @@ private:
     CardComponent reverbCard { "Reverb" };
     juce::ToggleButton reverbEnabledToggle { "On" };
     std::array<ReverbControl, 6> reverbControls;
+    juce::Label gainReductionLabel { {}, "Reduction" };
+    GainReductionMeter gainReductionMeter;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FxPanel)
 };

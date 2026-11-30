@@ -221,8 +221,28 @@ void SourceFxChain::process (const juce::dsp::ProcessContextReplacing<float>& co
         reverb.process (context);
     if (isOn (Param::compressorEnabled))
     {
+        // Gain reduction: level after / before the compressor (0 for blocks with no signal)
+        auto sumOfSquares = [&block]
+        {
+            double sum = 0.0;
+            for (size_t ch = 0; ch < block.getNumChannels(); ++ch)
+            {
+                const auto* data = block.getChannelPointer (ch);
+                for (size_t i = 0; i < block.getNumSamples(); ++i)
+                    sum += (double) data[i] * (double) data[i];
+            }
+            return sum;
+        };
+        const double before = sumOfSquares();
         compressor.process (context);
+        const double after = sumOfSquares();
+        const float reduction = before > 1.0e-10 ? juce::jmin (0.0f, (float) (10.0 * std::log10 (juce::jmax (1.0e-20, after) / before))) : 0.0f;
+        compressorGainReductionDb.store (reduction, std::memory_order_relaxed);
         compressorMakeup.process (context);
+    }
+    else
+    {
+        compressorGainReductionDb.store (0.0f, std::memory_order_relaxed);
     }
 }
 

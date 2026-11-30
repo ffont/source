@@ -187,8 +187,21 @@ public:
             fx->setParameter (Param::compressorThreshold, -30.0f);
             fx->setParameter (Param::compressorRatio, 10.0f);
             fx->setParameter (Param::compressorMakeup, 0.0f);
+            expectEquals (fx->getCompressorGainReductionDb(), 0.0f);
             process (*fx, compressed);
             expectLessThan (compressed.getRMSLevel (0, 24000, 24000), loud.getRMSLevel (0, 24000, 24000) * 0.3f);
+            // The measured gain reduction matches the level difference (the makeup gain is not counted)
+            const float expectedDb = juce::Decibels::gainToDecibels (compressed.getRMSLevel (0, 24000, 24000) / loud.getRMSLevel (0, 24000, 24000));
+            expectWithinAbsoluteError (fx->getCompressorGainReductionDb(), expectedDb, 1.5f);
+            expectLessThan (fx->getCompressorGainReductionDb(), -10.0f);
+            fx->setParameter (Param::compressorMakeup, 12.0f);
+            auto withMakeup = loud;
+            process (*fx, withMakeup);
+            expectWithinAbsoluteError (fx->getCompressorGainReductionDb(), expectedDb, 1.5f, "Makeup gain doesn't change the reduction");
+            fx->setParameter (Param::compressorEnabled, 0.0f);
+            auto off = loud;
+            process (*fx, off);
+            expectEquals (fx->getCompressorGainReductionDb(), 0.0f, "Off: no reduction");
         }
 
         beginTest ("Chorus and phaser modify the signal without blowing up");

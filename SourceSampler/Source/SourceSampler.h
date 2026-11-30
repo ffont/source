@@ -245,6 +245,8 @@ public:
     double getGlobalBpm() const noexcept { return globalBpm.load(std::memory_order_relaxed); }
     void setCurrentTempo(double newBpm, TempoSource source) noexcept;  // Audio thread (or message thread when audio is not running)
     double getCurrentBpm() const noexcept { return currentBpm.load(std::memory_order_relaxed); }
+    /** Gain reduction of the compressor effect in the last block (dB, <= 0), for the UI's meter. */
+    float getCompressorGainReductionDb() const noexcept { return sampler.getCompressorGainReductionDb(); }
     TempoSource getTempoSource() const noexcept { return (TempoSource)tempoSource.load(std::memory_order_relaxed); }
     /** Calls callback (voiceIndex, voice) for each voice currently playing the sound with the given UUID (e.g. to
         read the history of its modulators). */

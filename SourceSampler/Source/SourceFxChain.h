@@ -139,6 +139,10 @@ public:
 
     static constexpr float maxDelayTimeMs = 2000.0f;
 
+    /** Gain reduction applied by the compressor in the last block (dB, <= 0; 0 when it is off), measured as the level
+        after the compressor (before the makeup gain) relative to the level before it. Any thread. */
+    float getCompressorGainReductionDb() const noexcept { return compressorGainReductionDb.load (std::memory_order_relaxed); }
+
 private:
     bool isOn (SourceFx::Param p) const noexcept { return currentValues[(size_t) p] >= 0.5f; }
     float value (SourceFx::Param p) const noexcept { return currentValues[(size_t) p]; }
@@ -150,6 +154,7 @@ private:
     std::array<float, SourceFx::numParams> currentValues {};
     bool firstUpdate = true;
     std::atomic<double> tempo { 120.0 };
+    std::atomic<float> compressorGainReductionDb { 0.0f };
     double currentTempo = 0.0;
     float getChorusRate() const noexcept;
     float getPhaserRate() const noexcept;

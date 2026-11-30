@@ -708,6 +708,8 @@ void SourceNativeEditor::timerCallback()
         updateFromState();
 
     // Volatile state
+    if (fxPanel.isVisible())
+        fxPanel.setCompressorGainReduction (sourceSampler.getCompressorGainReductionDb());
     const auto voices = sourceSampler.getVoicesInfo();
     voicesComponent.setVoices (voices);
     {

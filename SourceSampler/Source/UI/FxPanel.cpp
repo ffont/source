@@ -33,6 +33,13 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
         effect->name = effectName;
         effect->card = std::make_unique<CardComponent> (effectName);
         addAndMakeVisible (*effect->card);
+        if (effectName == "Compressor")
+        {
+            gainReductionLabel.setColour (juce::Label::textColourId, SourceColours::dimText);
+            gainReductionLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
+            effect->card->addAndMakeVisible (gainReductionLabel);
+            effect->card->addAndMakeVisible (gainReductionMeter);
+        }
 
         for (int i = 0; i < (int) infos.size(); ++i)
         {
@@ -247,6 +254,13 @@ void FxPanel::layoutCard (EffectCard& effect)
             control->slider.setBounds (row);
         }
     }
+    if (effect.name == "Compressor")
+    {
+        // The gain reduction meter, below the controls
+        auto row = c.removeFromTop (rowHeight);
+        gainReductionLabel.setBounds (row.removeFromLeft (labelWidth));
+        gainReductionMeter.setBounds (row);
+    }
 }
 
 void FxPanel::resized()
@@ -264,7 +278,7 @@ void FxPanel::resized()
     const int rows = ((int) cards.size() + columns - 1) / columns;
     int maxControls = (int) reverbControls.size();
     for (auto* effect : effects)
-        maxControls = juce::jmax (maxControls, effect->controls.size());
+        maxControls = juce::jmax (maxControls, effect->controls.size() + (effect->name == "Compressor" ? 1 : 0));  // + the meter
     const int cardHeight = juce::jmin ((getHeight() - (rows - 1) * gap) / rows, 26 + 16 + maxControls * (rowHeight + rowGap) + 6);
     const int cardWidth = (getWidth() - (columns - 1) * gap) / columns;
     for (size_t i = 0; i < cards.size(); ++i)

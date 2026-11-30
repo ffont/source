@@ -84,6 +84,7 @@ public:
     /** Effects parameters (see SourceFxChain). Can be called from any thread. */
     void setFxParameter (SourceFx::Param param, float value) noexcept { fxChain.setParameter (param, value); }
     float getFxParameter (SourceFx::Param param) const noexcept { return fxChain.getParameter (param); }
+    float getCompressorGainReductionDb() const noexcept { return fxChain.getCompressorGainReductionDb(); }
     
 private:
     //==============================================================================
