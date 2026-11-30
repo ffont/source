@@ -310,15 +310,18 @@ void SourceSampler::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (transportSource.isPlaying())
         mainPreviewScope->write(buffer, buffer.getNumSamples());
     
-    // Add the polyphonic previews (the scratch buffer is only reallocated for unusually big blocks)
+    // Add the polyphonic previews (the scratch buffer is only reallocated for unusually big blocks). Every transport is
+    // pulled, also the stopped ones: AudioTransportSource::stop() (message thread) waits (up to a second) until the
+    // audio thread has seen it stop, which only happens in getNextAudioBlock
     for (auto& preview : hoverPreviews){
-        if (!preview.transport.isPlaying())
-            continue;
+        const bool playing = preview.transport.isPlaying();
         if (hoverPreviewBuffer.getNumSamples() < buffer.getNumSamples() || hoverPreviewBuffer.getNumChannels() < buffer.getNumChannels())
             hoverPreviewBuffer.setSize(juce::jmax(buffer.getNumChannels(), hoverPreviewBuffer.getNumChannels()), buffer.getNumSamples(), false, false, true);
         juce::AudioSourceChannelInfo info (&hoverPreviewBuffer, 0, buffer.getNumSamples());
         info.clearActiveBufferRegion();
         preview.transport.getNextAudioBlock(info);
+        if (!playing)
+            continue;
         preview.scope->write(hoverPreviewBuffer, buffer.getNumSamples());
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             buffer.addFrom(ch, 0, hoverPreviewBuffer, ch, 0, buffer.getNumSamples());
@@ -2101,12 +2104,31 @@ void SourceSampler::playHoverPreview(const juce::String& path)
 
 void SourceSampler::startHoverPreview(const juce::File& file)
 {
-    std::unique_ptr<juce::AudioFormatReader> reader (file.existsAsFile() ? audioFormatManager.createReaderFor(file) : nullptr);
-    if (reader == nullptr){
-        if (file.isAChildOf(tmpFilesLocation))
-            file.deleteFile();  // Don't keep broken downloads
+    // Opening the file can take a while (MP3 readers scan the whole file to find its length): in the background
+    juce::WeakReference<SourceSampler> weak = weakThis;
+    auto* formats = &audioFormatManager;
+    const auto tmpFolder = tmpFilesLocation;
+    const int generation = hoverPreviewGeneration;
+    hoverPreviewReaders.addJob([weak, formats, file, tmpFolder, generation]{
+        std::unique_ptr<juce::AudioFormatReader> reader (file.existsAsFile() ? formats->createReaderFor(file) : nullptr);
+        if (reader == nullptr){
+            if (file.isAChildOf(tmpFolder))
+                file.deleteFile();  // Don't keep broken downloads
+            return;
+        }
+        auto shared = std::make_shared<std::unique_ptr<juce::AudioFormatReader>>(std::move(reader));
+        juce::MessageManager::callAsync([weak, shared, generation, fileName = file.getFileName()]{
+            if (auto* sampler = weak.get())
+                if (sampler->hoverPreviewGeneration == generation)  // Not stopped meanwhile
+                    sampler->playHoverPreviewReader(std::move(*shared), fileName);
+        });
+    });
+}
+
+void SourceSampler::playHoverPreviewReader(std::unique_ptr<juce::AudioFormatReader> reader, const juce::String& fileName)
+{
+    if (reader == nullptr)
         return;
-    }
     // Use a free voice, or the oldest one
     HoverPreview* voice = nullptr;
     for (auto& preview : hoverPreviews)
@@ -2120,14 +2142,14 @@ void SourceSampler::startHoverPreview(const juce::File& file)
     }
     const double fileSampleRate = reader->sampleRate;
     auto newSource = std::make_unique<juce::AudioFormatReaderSource>(reader.release(), true);
-    voice->transport.stop();
+    // setSource stops the transport without waiting (stop() waits until the audio thread has seen it stopped)
     voice->transport.setSource(newSource.get(), 0, nullptr, fileSampleRate);
     voice->reader = std::move(newSource);
     voice->transport.setGain(0.6f);  // Many previews can play at the same time
     voice->transport.setPosition(0.0);
     voice->transport.start();
     voice->startTime = juce::Time::getMillisecondCounterHiRes();
-    voice->fileName = file.getFileName();
+    voice->fileName = fileName;
 }
 
 std::vector<SourceSampler::PlayingPreview> SourceSampler::getPlayingPreviews() const
@@ -2150,8 +2172,12 @@ SourceSampler::PreviewState SourceSampler::getPreviewState() const
 }
 
 void SourceSampler::stopPreviewingFile(){
-    for (auto& preview : hoverPreviews)
-        preview.transport.stop();
+    // Without waiting for the audio thread (see playHoverPreviewReader); previews being opened won't start either
+    for (auto& preview : hoverPreviews){
+        preview.transport.setSource(nullptr);
+        preview.reader.reset();
+    }
+    hoverPreviewGeneration += 1;
     // Hover previews still downloading won't start either
     previewDownloadPool->cancel(hoverPreviewDownloadsCancelFlag);
     hoverPreviewDownloadsCancelFlag = DownloadPool::makeCancelFlag();

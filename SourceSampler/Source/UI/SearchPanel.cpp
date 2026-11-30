@@ -188,6 +188,9 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     randomSelectButton.setTooltip ("Select this number of random sounds from the results");
     randomSelectButton.onClick = [this] { selectRandomly ((int) randomCountSlider.getValue()); };
     addChildComponent (randomSelectButton);
+    mapClearSelectionButton.setTooltip ("Deselect all the selected sounds");
+    mapClearSelectionButton.onClick = [this] { setSelection ({}); };
+    addChildComponent (mapClearSelectionButton);
     setupNumberSlider (randomCountSlider, 1, 128, 1, 16, *this);
     randomCountSlider.setTooltip ("Number of sounds to select randomly");
     randomCountSlider.setVisible (false);
@@ -230,6 +233,7 @@ void SearchPanel::showMap (bool shouldShowMap)
     table.setVisible (! mapVisible);
     for (auto* c : std::initializer_list<juce::Component*> { &randomSelectButton, &randomCountSlider })
         c->setVisible (mapVisible && results != nullptr && ! results->empty());
+    mapClearSelectionButton.setVisible (mapVisible && ! selection.empty());
     mapViewButton.setToggleState (mapVisible, juce::dontSendNotification);
     listViewButton.setToggleState (! mapVisible, juce::dontSendNotification);
     if (! mapVisible && selectedIndex >= 0)
@@ -524,6 +528,7 @@ void SearchPanel::updateSelectedSoundInfo()
     const bool multiple = ! selection.empty();
     for (auto* c : std::initializer_list<juce::Component*> { &addSelectionButton, &replacePresetButton, &clearSelectionButton })
         c->setVisible (multiple);
+    mapClearSelectionButton.setVisible (mapVisible && multiple);
     if (multiple)
     {
         for (auto* c : std::initializer_list<juce::Component*> { &playButton, &stopButton, &addButton, &replaceButton, &previewStatusLabel })
@@ -770,6 +775,8 @@ void SearchPanel::resized()
     randomCountSlider.setBounds (randomRow.removeFromRight (92));
     randomRow.removeFromRight (4);
     randomSelectButton.setBounds (randomRow.removeFromRight (130));
+    mapClearSelectionButton.setBounds (randomSelectButton.getBounds().translated (0, rowHeight + 4));
     randomSelectButton.toFront (false);
     randomCountSlider.toFront (false);
+    mapClearSelectionButton.toFront (false);
 }

@@ -422,7 +422,7 @@ void SoundMapComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::M
     // Scrolling zooms around the pointer (with mouse wheels, Magic Mouse and trackpads; moving is done by dragging).
     // Smooth scrolling (Magic Mouse, trackpads) sends many small deltas, so it needs a bigger factor.
     const float delta = (std::abs (wheel.deltaY) >= std::abs (wheel.deltaX) ? wheel.deltaY : wheel.deltaX) * (wheel.isReversed ? -1.0f : 1.0f);
-    applyGesture (e.position, e.position, std::exp (delta * (wheel.isSmooth ? 2.5f : 1.5f)), 0.0f);
+    applyGesture (e.position, e.position, std::exp (delta * (wheel.isSmooth ? 1.0f : 0.6f)), 0.0f);  // Slow enough to aim
 }
 
 void SoundMapComponent::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)

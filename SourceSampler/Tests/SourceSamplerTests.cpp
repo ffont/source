@@ -194,6 +194,7 @@ public:
             const auto file = TestUtils::writeSineWav (f.tmp.folder.getChildFile ("preview-123_456-lq.wav"), 440.0, 1.0, sampleRate);
             expect (f.sampler.getPlayingPreviews().empty());
             f.sampler.playHoverPreview (file.getFullPathName());
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.sampler.getNumHoverPreviewsPlaying() == 1; }), "Opened in the background");
             f.process ({}, 8);
             const auto playing = f.sampler.getPlayingPreviews();
             expectEquals ((int) playing.size(), 1);
@@ -606,12 +607,21 @@ public:
             {
                 auto file = TestUtils::writeSineWav (f.tmp.folder.getChildFile ("hover" + juce::String (i) + ".wav"), 220.0 + 20.0 * i, 1.0, sampleRate);
                 f.send (ACTION_PLAY_HOVER_PREVIEW, { file.getFullPathName() });
-                expectEquals (f.sampler.getNumHoverPreviewsPlaying(), juce::jmin (i + 1, 10));
+                // Opened in the background, then played; replacing a playing voice must not block (stop() waits for
+                // the audio thread to see it stopped, which needs blocks to be processed)
+                const auto start = juce::Time::getMillisecondCounterHiRes();
+                expect (TestUtils::runMessageLoopUntil ([&] { return f.sampler.getNumHoverPreviewsPlaying() == juce::jmin (i + 1, 10)
+                                                                    && [&] { for (const auto& p : f.sampler.getPlayingPreviews())
+                                                                                 if (p.fileName == file.getFileName()) return true;
+                                                                             return false; }(); }));
+                expectLessThan (juce::Time::getMillisecondCounterHiRes() - start, 300.0, "Starting a preview (also replacing a playing one) doesn't block");
             }
             f.sampler.processBlock (buffer, midi);
             expectGreaterThan (buffer.getMagnitude (0, blockSize), 0.1f);
+            const auto stopStart = juce::Time::getMillisecondCounterHiRes();
             f.send (ACTION_PLAY_SOUND_FILE_FROM_PATH, { "" });  // Stopping previews stops these too
             expectEquals (f.sampler.getNumHoverPreviewsPlaying(), 0);
+            expectLessThan (juce::Time::getMillisecondCounterHiRes() - stopStart, 100.0, "Stopping doesn't wait for the audio thread");
         }
 
         beginTest ("Presets in the old format keep their Freesound onsets (as manual slices when numSlices was 0)");

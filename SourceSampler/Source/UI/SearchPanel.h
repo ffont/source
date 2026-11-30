@@ -129,6 +129,7 @@ private:
     // Multiple selection
     juce::TextButton addSelectionButton { "Add to preset" }, replacePresetButton { "Replace preset sounds" }, clearSelectionButton { "Clear selection" };
     juce::TextButton randomSelectButton { "Randomly select" };
+    juce::TextButton mapClearSelectionButton { "Clear selection" };  // Below "Randomly select", while sounds are selected
     TouchSafeSlider randomCountSlider;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SearchPanel)

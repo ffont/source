@@ -103,7 +103,8 @@ public:
             juce::MouseWheelDetails wheel { 0.0f, 0.3f, false, false, false };
             map.mouseWheelMove (makeMouseEvent (map, pointer), wheel);
             expectWithinAbsoluteError (map.getScreenPosition (1).getDistanceFrom (pointer), 0.0f, 0.01f);
-            expectGreaterThan (map.getScreenPosition (0).getDistanceFrom (pointer), distanceBefore * 1.3f);
+            // A wheel step of 0.3 zooms by exp (0.3 * 0.6) = 1.2 (slow enough to aim)
+            expectWithinAbsoluteError (map.getScreenPosition (0).getDistanceFrom (pointer), distanceBefore * std::exp (0.18f), distanceBefore * 0.01f);
             map.mouseMagnify (makeMouseEvent (map, pointer), 0.5f);
             expectWithinAbsoluteError (map.getScreenPosition (1).getDistanceFrom (pointer), 0.0f, 0.01f);
             map.resetView();

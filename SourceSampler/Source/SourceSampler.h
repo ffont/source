@@ -379,7 +379,11 @@ private:
     std::array<HoverPreview, 10> hoverPreviews;
     juce::AudioBuffer<float> hoverPreviewBuffer;  // Audio thread
     DownloadPool::CancelFlag hoverPreviewDownloadsCancelFlag = DownloadPool::makeCancelFlag();
+    /** Opens the file in a background thread (MP3 readers scan the whole file) and then plays it (message thread). */
     void startHoverPreview(const juce::File& file);
+    void playHoverPreviewReader(std::unique_ptr<juce::AudioFormatReader> reader, const juce::String& fileName);  // Message thread
+    juce::ThreadPool hoverPreviewReaders { juce::ThreadPoolOptions{}.withThreadName ("Hover previews").withNumberOfThreads (1) };
+    int hoverPreviewGeneration = 0;  // Message thread: incremented when previews are stopped (pending ones don't start)
     juce::AudioTransportSource transportSource;
     
     // Session autosave
