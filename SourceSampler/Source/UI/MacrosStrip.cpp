@@ -97,15 +97,22 @@ public:
         }
         else if (! soundIndexes.empty())
         {
-            const int maxDots = 6;
-            const float dot = 5.0f;
-            if ((int) soundIndexes.size() > maxDots)
+            // As many dots as fit to the right of the macro's number, then "+N" for the other sounds
+            const float dot = 5.0f, dotStep = dot + 1.5f;
+            top.removeFromLeft (16.0f);  // The number
+            const int numSounds = (int) soundIndexes.size();
+            int maxDots = juce::jmin (6, (int) ((top.getWidth() + 1.5f) / dotStep));
+            const juce::Font font (juce::FontOptions (9.0f));
+            if (numSounds > maxDots)
             {
+                const auto text = "+" + juce::String (numSounds - maxDots + 1);
+                const float textWidth = juce::GlyphArrangement::getStringWidth (font, text) + 2.0f;
+                maxDots = juce::jmax (0, juce::jmin (maxDots - 1, (int) ((top.getWidth() - textWidth + 1.5f) / dotStep)));
                 g.setColour (SourceColours::dimText);
-                g.setFont (juce::Font (juce::FontOptions (9.0f)));
-                g.drawText ("+" + juce::String ((int) soundIndexes.size() - maxDots), top.removeFromRight (14.0f), juce::Justification::centredRight, false);
+                g.setFont (font);
+                g.drawText ("+" + juce::String (numSounds - maxDots), top.removeFromRight (textWidth), juce::Justification::centredRight, false);
             }
-            for (int i = juce::jmin (maxDots, (int) soundIndexes.size()) - 1; i >= 0; --i)
+            for (int i = juce::jmin (maxDots, numSounds) - 1; i >= 0; --i)
             {
                 g.setColour (SourceColours::voiceColour (soundIndexes[(size_t) i]));
                 g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre ({ top.getRight() - dot * 0.5f, top.getCentreY() }));

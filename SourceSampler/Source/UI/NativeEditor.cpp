@@ -443,7 +443,35 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     //  SOURCE_DEBUG_MACROS=1               maps macros (1: cutoff of all sounds, 2: pan and 3: pitch of the first sound),
     //                                      sets some values and turns learn mode on with macro 4
     //                                      (=2: and tries to map the attack, which can't be mapped)
+    //                                      (=3: maps macro 5 to all the parameters that can be mapped, in all sounds,
+    //                                      macro 6 to the cutoff of all sounds and macro 7 to the cutoff and pan of two)
     const auto debugMacros = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MACROS", {});
+    if (debugMacros == "3")
+        juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<SourceNativeEditor> (this)]
+        {
+            if (safe == nullptr)
+                return;
+            int index = 0;
+            for (const auto& sound : safe->getPresetState())
+            {
+                if (! sound.hasType (SourceIDs::SOUND))
+                    continue;
+                const auto uuid = sound.getProperty (SourceIDs::uuid).toString();
+                auto map = [&] (int macroIndex, const juce::String& parameter)
+                {
+                    safe->sendAction (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET + macroIndex), parameter, "0", "1" });
+                };
+                for (const auto& info : getSoundParametersInfo())
+                    if (info.midiCCEnabled && ! info.isInt)
+                        map (4, info.name);
+                map (5, "filterCutoff");
+                if (index++ < 2)
+                {
+                    map (6, "filterCutoff");
+                    map (6, "pan");
+                }
+            }
+        });
     if (debugMacros == "1" || debugMacros == "2")
         juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<SourceNativeEditor> (this), debugMacros]
         {
