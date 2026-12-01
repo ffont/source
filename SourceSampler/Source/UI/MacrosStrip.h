@@ -10,8 +10,8 @@
     they are mapped to (in the sound editor's mappings, like MIDI CCs).
 
     - Turn a knob to change the macro (/set_macro_value).
-    - The name is automatic (the parameter it controls and in how many sounds)
-      unless one is given: double-click it to rename it (empty: automatic).
+    - The name is automatic (the parameter it controls and in how many sounds,
+      or "Macro N" when it controls several parameters) unless one is given: double-click it to rename it (empty: automatic).
     - Learn: turn on "Learn", choose a macro, then move parameters of the
       sound editor: each one is mapped to the macro (for the shown sound, or for
       all the sounds when "All sounds" is selected). Only the parameters that

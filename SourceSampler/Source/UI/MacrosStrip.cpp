@@ -188,10 +188,8 @@ MacrosStrip::MacroInfo MacrosStrip::getMacroInfo (int macroIndex) const
     }
     info.mapped = ! parameters.empty();
     const int numSounds = (int) info.soundIndexes.size();
-    if (parameters.empty())
-        info.automaticName = "Macro " + juce::String (macroIndex + 1);
-    else if (parameters.size() > 1)
-        info.automaticName = juce::String ((int) parameters.size()) + " parameters";
+    if (parameters.size() != 1)
+        info.automaticName = "Macro " + juce::String (macroIndex + 1);  // Not mapped, or mapped to several parameters
     else
     {
         const auto name = getParameterDisplayName != nullptr ? getParameterDisplayName (*parameters.begin()) : *parameters.begin();
