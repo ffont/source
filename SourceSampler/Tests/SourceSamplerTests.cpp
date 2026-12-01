@@ -428,9 +428,25 @@ public:
             strip.parameterEdited ({}, "pan");
             expectEquals (strip.getAutomaticName (2), juce::String ("pan (2)"), "One parameter: its name and the number of sounds");
             expectEquals (strip.getAutomaticName (3), juce::String ("Macro 4"));
+            {
+                // The mappings of a macro (right-click on its knob), and clearing them
+                auto mappings = strip.getMacroMappings (1);
+                expectEquals ((int) mappings.size(), 3);
+                expectEquals (mappings[0].soundIndex, 0);
+                expectEquals (mappings[0].parameterName, juce::String ("filterCutoff"));
+                expectEquals (mappings[2].soundIndex, 1);
+                expectEquals (MacrosStrip::getRangeText (mappings[2]), juce::String ("-1.00") + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 ")) + "1.00");
+                strip.clearMapping (mappings[0]);
+                expectEquals ((int) strip.getMacroMappings (1).size(), 2);
+                expectEquals (numMacroMappings (first, 1), 1, "Only that mapping is removed");
+                expectEquals ((int) strip.getMacroMappings (2).size(), 2);
+                strip.clearAllMappings (2);
+                expectEquals ((int) strip.getMacroMappings (2).size(), 0);
+                expectEquals ((int) strip.getMacroMappings (1).size(), 2, "Other macros keep their mappings");
+            }
             strip.startLearning (1);
             strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "attack");
-            expectEquals (numMacroMappings (first, 1), 2, "Attack can't be mapped");
+            expectEquals (numMacroMappings (first, 1), 1, "Attack can't be mapped");
             expect (strip.getHintText().contains ("can't be assigned to a macro"), strip.getHintText());
         }
 

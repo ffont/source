@@ -472,6 +472,30 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
                 }
             }
         });
+    //  SOURCE_DEBUG_MACRO_MAPPINGS=<n>     renders the mappings of macro n (what a right-click on its knob shows) to
+    //                                      <snapshot>-mappings.png (a call-out box closes when the app isn't in front)
+    const int debugMacroMappings = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MACRO_MAPPINGS", "0").getIntValue();
+    if (debugMacroMappings > 0)
+        juce::Timer::callAfterDelay (3500, [safe = juce::Component::SafePointer<SourceNativeEditor> (this), debugMacroMappings]
+        {
+            const juce::File snapshot (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_SNAPSHOT", {}));
+            if (safe == nullptr || snapshot == juce::File())
+                return;
+            auto view = safe->macrosStrip.createMappingsView (debugMacroMappings - 1);
+            view->setLookAndFeel (&safe->getLookAndFeel());
+            juce::Image image (juce::Image::ARGB, view->getWidth() * 2, view->getHeight() * 2, true);
+            {
+                juce::Graphics g (image);
+                g.addTransform (juce::AffineTransform::scale (2.0f));
+                g.fillAll (SourceColours::card);
+                view->paintEntireComponent (g, true);
+            }
+            auto file = snapshot.getSiblingFile (snapshot.getFileNameWithoutExtension() + "-mappings.png");
+            file.deleteFile();
+            juce::FileOutputStream stream (file);
+            juce::PNGImageFormat().writeImageToStream (image, stream);
+            view->setLookAndFeel (nullptr);
+        });
     if (debugMacros == "1" || debugMacros == "2")
         juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<SourceNativeEditor> (this), debugMacros]
         {
