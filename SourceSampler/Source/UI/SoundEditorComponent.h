@@ -115,6 +115,8 @@ public:
     void setCompactLabel (bool shouldBeCompact) { compactLabel = shouldBeCompact; resized(); }
     static bool isKnobParameter (const juce::String& name);
     void setAccentColour (juce::Colour colour);
+    /** Values that modulators give the parameter (one per voice), shown as dots on the knob or slider (if any). */
+    void setModulationDots (std::vector<TouchSafeSlider::ModulationDot> dots);
     static bool isEnvelopeTimeParameter (const juce::String& name);
     static bool isPositionParameter (const juce::String& name);  // Start, end, loop start and loop end
 
@@ -419,6 +421,8 @@ private:
     juce::Colour accentColour = SourceColours::accent;
     juce::Colour soundColour = SourceColours::accent;  // Colour of the sound shown (its position in the preset)
     void updateLiveGraphs();
+    /** Dots on the knobs and sliders of the modulated parameters at the values the modulators give them in each voice. */
+    void updateModulationDots();
     /** Zero padding of the spectra in the filter graph (a power of two; 1 = none): the window of
         SpectrumAnalyser::windowSize samples is padded to that many times its size before the FFT, so the curve has
         more points (smoother at low frequencies). */

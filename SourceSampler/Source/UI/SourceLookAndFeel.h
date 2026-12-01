@@ -146,6 +146,41 @@ public:
         const auto tip = centre.getPointOnCircumference (arcRadius - lineWidth * 1.2f, angle);
         g.setColour (SourceColours::text);
         g.drawLine (juce::Line<float> (centre.getPointOnCircumference (arcRadius * 0.25f, angle), tip), juce::jmax (2.0f, lineWidth * 0.7f));
+
+        // Modulated values: dots on the arc
+        if (auto* touchSlider = dynamic_cast<TouchSafeSlider*> (&slider))
+            for (const auto& dot : touchSlider->getModulationDots())
+            {
+                const float dotAngle = startAngle + (float) slider.valueToProportionOfLength (dot.value) * (endAngle - startAngle);
+                drawModulationDot (g, centre.getPointOnCircumference (arcRadius, dotAngle), lineWidth * 1.5f, dot.colour);
+            }
+    }
+
+    /** Sliders: JUCE's, plus the modulated values as dots on the track. */
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos, float minSliderPos,
+                           float maxSliderPos, juce::Slider::SliderStyle style, juce::Slider& slider) override
+    {
+        juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
+        auto* touchSlider = dynamic_cast<TouchSafeSlider*> (&slider);
+        if (touchSlider == nullptr || slider.isBar() || slider.isTwoValue() || slider.isThreeValue())
+            return;
+        const float trackWidth = juce::jmin (6.0f, slider.isHorizontal() ? (float) height * 0.25f : (float) width * 0.25f);
+        for (const auto& dot : touchSlider->getModulationDots())
+        {
+            const float position = slider.getPositionOfValue (dot.value);
+            const auto point = slider.isHorizontal() ? juce::Point<float> (position, (float) y + (float) height * 0.5f)
+                                                     : juce::Point<float> ((float) x + (float) width * 0.5f, position);
+            drawModulationDot (g, point, juce::jmax (4.0f, trackWidth * 1.1f), dot.colour);  // Smaller than the thumb
+        }
+    }
+
+    static void drawModulationDot (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour colour)
+    {
+        const auto area = juce::Rectangle<float> (diameter, diameter).withCentre (centre);
+        g.setColour (SourceColours::background);
+        g.fillEllipse (area.expanded (1.5f));
+        g.setColour (colour);
+        g.fillEllipse (area);
     }
 };
 

@@ -121,7 +121,25 @@ public:
         juce::Slider::mouseDoubleClick (e);
     }
 
+    /** Values that modulators give the parameter (one per voice playing the sound), drawn by the look and feel as dots
+        on the knob's arc or the slider's track. The value (and its text) stays the parameter's own value. */
+    struct ModulationDot
+    {
+        double value = 0.0;
+        juce::Colour colour;
+        bool operator== (const ModulationDot& other) const { return value == other.value && colour == other.colour; }
+    };
+    void setModulationDots (std::vector<ModulationDot> newDots)
+    {
+        if (newDots == modulationDots)
+            return;
+        modulationDots = std::move (newDots);
+        repaint();
+    }
+    const std::vector<ModulationDot>& getModulationDots() const { return modulationDots; }
+
 private:
+    std::vector<ModulationDot> modulationDots;
     enum class State { undecided, adjusting, ignored };
 
     /** The event with the vertical position of the touch-down (only horizontal movement changes the value). */

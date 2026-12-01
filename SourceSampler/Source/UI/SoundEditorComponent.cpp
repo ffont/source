@@ -551,6 +551,12 @@ void ParameterControl::setValue (float value)
         toggle->setToggleState (value > 0.5f, juce::dontSendNotification);
 }
 
+void ParameterControl::setModulationDots (std::vector<TouchSafeSlider::ModulationDot> dots)
+{
+    if (slider != nullptr)
+        slider->setModulationDots (std::move (dots));
+}
+
 bool ParameterControl::isBeingEdited() const
 {
     return (slider != nullptr && slider->isMouseButtonDown()) || (comboBox != nullptr && comboBox->isPopupActive());
@@ -2012,6 +2018,52 @@ void SoundEditorComponent::updateModulatorScopes()
         modulators.updateScopes (sampler);
     waveform.setBpm (sampler.getCurrentBpm());
     updateLiveGraphs();
+    updateModulationDots();
+}
+
+void SoundEditorComponent::updateModulationDots()
+{
+    // Target of each modulator (the voices publish the output of each modulator by its index among the MODULATOR children)
+    std::vector<juce::String> targets;
+    const auto soundState = getSoundState();
+    if (soundState.isValid())
+        for (const auto& child : soundState)
+            if (child.hasType (SourceIDs::MODULATOR) && (int) targets.size() < SourceSound::maxModulators)
+                targets.push_back (child.getProperty (SourceIDs::parameterName).toString());
+
+    // Sum of the offsets of the modulators of each parameter, per voice
+    std::map<juce::String, std::vector<std::pair<int, float>>> offsets;  // Parameter -> (voice index, offset)
+    if (! targets.empty())
+    {
+        sampler.forEachVoicePlayingSound (soundUUID, [&] (int voiceIndex, const SourceSamplerVoice& voice)
+        {
+            const uint32_t count = voice.getModulatorHistoryCount();
+            if (count == 0)
+                return;
+            std::map<juce::String, float> voiceOffsets;
+            for (size_t m = 0; m < targets.size(); ++m)
+                if (targets[m].isNotEmpty())
+                    voiceOffsets[targets[m]] += voice.getModulatorHistoryValue ((int) m, count - 1);
+            for (const auto& [parameter, offset] : voiceOffsets)
+                offsets[parameter].push_back ({ voiceIndex, offset });
+        });
+    }
+
+    for (auto* control : parameterControls)
+    {
+        std::vector<TouchSafeSlider::ModulationDot> dots;
+        const auto& info = control->getInfo();
+        auto it = offsets.find (juce::String (info.name));
+        if (it != offsets.end() && ! info.isInt)
+        {
+            const float value = soundState.getProperty (info.getIdentifier(), info.defaultValue);
+            for (const auto& [voiceIndex, offset] : it->second)
+                dots.push_back ({ SourceHelpers::applyModulationOffset (value, offset, info.minValue, info.maxValue,
+                                                                        SourceHelpers::isOctaveScaleParameter (info.name)),
+                                  SourceColours::voiceColour (voiceIndex) });
+        }
+        control->setModulationDots (std::move (dots));
+    }
 }
 
 void SoundEditorComponent::updateLiveGraphs()

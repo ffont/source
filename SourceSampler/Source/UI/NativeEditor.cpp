@@ -469,6 +469,29 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
             if (debugMacros == "2")
                 safe->macrosStrip.parameterEdited ({}, "attack");
         });
+    //  SOURCE_DEBUG_MODULATION=1           adds modulators to the first sound (LFOs on the cutoff and pan, an envelope on
+    //                                      the pitch) and plays it (the knobs and sliders show the modulated values)
+    if (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MODULATION", {}) == "1")
+        juce::Timer::callAfterDelay (2000, [safe = juce::Component::SafePointer<SourceNativeEditor> (this)]
+        {
+            if (safe == nullptr)
+                return;
+            for (const auto& sound : safe->getPresetState())
+            {
+                if (! sound.hasType (SourceIDs::SOUND))
+                    continue;
+                const auto uuid = sound.getProperty (SourceIDs::uuid).toString();
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_LFO, "filterCutoff", "-0.5", "0.5" });
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_LFO, "pan", "-0.4", "0.4" });
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_ADSR, "pitch", "0", "0.3" });
+                juce::Timer::callAfterDelay (300, [safe, uuid]
+                {
+                    if (safe != nullptr)
+                        safe->sendAction (ACTION_PLAY_SOUND, { uuid });
+                });
+                break;
+            }
+        });
     //  SOURCE_DEBUG_ACTIONS=<a>|<b>|...      runs these action messages (e.g. /set_fx_parameter:fxDelayEnabled;1)
     const auto debugActions = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_ACTIONS", {}), "|", {});
     if (! debugActions.isEmpty())
