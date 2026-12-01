@@ -4,7 +4,10 @@
     FxPanel.h
 
     "FX" tab of the native UI: one card per effect (built from the effects
-    parameters table, see SourceFxChain.h) plus the reverb card.
+    parameters table, see SourceFxChain.h) plus the reverb card. Each card has
+    a visualization of the effect (FxVisualizations.h) above its controls; the
+    cards fill the height of the panel. The EQ card shows the controls of the
+    selected band (band buttons, or a click on a handle of its graph).
 
   ==============================================================================
 */
@@ -14,6 +17,7 @@
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
 #include "SourceFxChain.h"
+#include "FxVisualizations.h"
 
 
 class FxPanel : public juce::Component
@@ -23,8 +27,10 @@ public:
 
     /** Updates the controls from the preset state (message thread). */
     void updateFromState (const juce::ValueTree& presetState);
-    /** Gain reduction of the compressor (dB, <= 0) for its meter (call it periodically). */
-    void setCompressorGainReduction (float db) { gainReductionMeter.setValue (db); }
+    /** Live values for the meters and visualizations (call it periodically): levels (dBFS) at the input of the
+        effects and of the compressor, the compressor's gain reduction (dB, <= 0), the tempo and the time since the
+        last call. */
+    void updateLive (float inputLevelDb, float compressorInputLevelDb, float gainReductionDb, double bpm, double elapsedSeconds);
     void resized() override;
 
 private:
@@ -47,6 +53,7 @@ private:
         juce::ToggleButton enabledToggle;
         int enabledParamIndex = -1;
         juce::OwnedArray<Control> controls;
+        std::unique_ptr<FxVisualization> visualization;
     };
     struct ReverbControl
     {
@@ -92,6 +99,14 @@ private:
     void sendParameter (int paramIndex, float value);
     void sendReverbParameters();
     void layoutCard (EffectCard& effect);
+    EffectCard* findEffect (const juce::String& name) const;
+    /** Values of the effects (from the last preset state) for the visualizations. */
+    float valueOf (SourceFx::Param p) const { return currentValues[(size_t) p]; }
+    float getChorusRateHz() const;
+    float getDelayTimeMs() const;
+    void updateVisualizations();
+    void selectEqBand (int band);
+    bool isEqBandControl (const Control& control, int band) const;
 
     SourceActionSender actions;
     juce::OwnedArray<EffectCard> effects;
@@ -100,6 +115,12 @@ private:
     std::array<ReverbControl, 6> reverbControls;
     juce::Label gainReductionLabel { {}, "Reduction" };
     GainReductionMeter gainReductionMeter;
+    ReverbVisualization reverbVisualization;
+    std::array<juce::TextButton, SourceFx::numEqBands> eqBandButtons;
+    int selectedEqBand = 1;
+    std::array<float, SourceFx::numParams> currentValues {};
+    std::array<float, 6> reverbValues { 0.5f, 0.5f, 1.0f, 0.0f, 0.0f, 1.0f };  // Room size, damping, width, freeze, wet, dry
+    double currentBpm = 120.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FxPanel)
 };

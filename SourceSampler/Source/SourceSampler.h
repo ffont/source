@@ -247,6 +247,9 @@ public:
     double getCurrentBpm() const noexcept { return currentBpm.load(std::memory_order_relaxed); }
     /** Gain reduction of the compressor effect in the last block (dB, <= 0), for the UI's meter. */
     float getCompressorGainReductionDb() const noexcept { return sampler.getCompressorGainReductionDb(); }
+    /** Levels (dBFS) at the input of the effects and of the compressor, for the FX visualizations. */
+    float getFxInputLevelDb() const noexcept { return sampler.getFxInputLevelDb(); }
+    float getCompressorInputLevelDb() const noexcept { return sampler.getCompressorInputLevelDb(); }
     /** Whether the current preset was modified since it was loaded or saved (message thread). Changes of runtime-only
         properties (downloads, loading) don't count. */
     bool isPresetModified() const noexcept { return presetModified; }

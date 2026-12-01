@@ -33,6 +33,36 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
         effect->name = effectName;
         effect->card = std::make_unique<CardComponent> (effectName);
         addAndMakeVisible (*effect->card);
+        if (effectName == "Drive")      effect->visualization = std::make_unique<DriveVisualization>();
+        if (effectName == "Chorus")     effect->visualization = std::make_unique<ChorusVisualization>();
+        if (effectName == "Delay")      effect->visualization = std::make_unique<DelayVisualization>();
+        if (effectName == "Compressor") effect->visualization = std::make_unique<CompressorVisualization>();
+        if (effectName == "EQ")
+        {
+            auto eq = std::make_unique<EqVisualization>();
+            eq->onBandSelected = [this] (int band) { selectEqBand (band); };
+            eq->onBandChanged = [this] (int band, EqVisualization::Band values)
+            {
+                const auto& info = SourceFx::getEqBands()[(size_t) band];
+                sendParameter ((int) info.frequency, values.frequency);
+                sendParameter ((int) info.gain, values.gain);
+                sendParameter ((int) info.q, values.q);
+            };
+            eq->setTooltip ("Drag a band's handle to set its frequency and gain; mouse wheel or pinch over it to set its Q; double-click to reset its gain");
+            effect->visualization = std::move (eq);
+            for (int b = 0; b < SourceFx::numEqBands; ++b)
+            {
+                auto& button = eqBandButtons[(size_t) b];
+                button.setButtonText (SourceFx::getEqBands()[(size_t) b].name);
+                button.setClickingTogglesState (true);
+                button.setRadioGroupId (4321);
+                button.setTooltip ("Show the controls of this band");
+                button.onClick = [this, b] { if (eqBandButtons[(size_t) b].getToggleState()) selectEqBand (b); };
+                effect->card->addAndMakeVisible (button);
+            }
+        }
+        if (effect->visualization != nullptr)
+            effect->card->addAndMakeVisible (*effect->visualization);
         if (effectName == "Compressor")
         {
             gainReductionLabel.setColour (juce::Label::textColourId, SourceColours::dimText);
@@ -131,6 +161,7 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
         actions.send (ACTION_SET_FX_PARAMETER, { SourceFx::getParamInfo (SourceFx::Param::reverbEnabled).id, reverbEnabledToggle.getToggleState() ? "1" : "0" });
     };
     reverbCard.addAndMakeVisible (reverbEnabledToggle);
+    reverbCard.addAndMakeVisible (reverbVisualization);
     const std::array<std::pair<juce::Identifier, const char*>, 6> reverbParams {{
         { SourceIDs::reverbRoomSize, "Room size" }, { SourceIDs::reverbDamping, "Damping" }, { SourceIDs::reverbWidth, "Width" },
         { SourceIDs::reverbFreezeMode, "Freeze" }, { SourceIDs::reverbWetLevel, "Wet level" }, { SourceIDs::reverbDryLevel, "Dry level" } }};
@@ -148,6 +179,103 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
         control.slider.onValueChange = [this] { sendReverbParameters(); };
         reverbCard.addAndMakeVisible (control.slider);
     }
+
+    for (size_t i = 0; i < currentValues.size(); ++i)
+        currentValues[i] = infos[i].defaultValue;
+    selectEqBand (selectedEqBand);
+    updateVisualizations();
+}
+
+FxPanel::EffectCard* FxPanel::findEffect (const juce::String& name) const
+{
+    for (auto* effect : effects)
+        if (effect->name == name)
+            return effect;
+    return nullptr;
+}
+
+bool FxPanel::isEqBandControl (const Control& control, int band) const
+{
+    const auto& info = SourceFx::getEqBands()[(size_t) band];
+    return control.paramIndex == (int) info.frequency || control.paramIndex == (int) info.gain || control.paramIndex == (int) info.q;
+}
+
+void FxPanel::selectEqBand (int band)
+{
+    selectedEqBand = juce::jlimit (0, SourceFx::numEqBands - 1, band);
+    eqBandButtons[(size_t) selectedEqBand].setToggleState (true, juce::dontSendNotification);
+    if (auto* eq = findEffect ("EQ"))
+    {
+        if (auto* graph = dynamic_cast<EqVisualization*> (eq->visualization.get()))
+            graph->setSelectedBand (selectedEqBand);
+        layoutCard (*eq);
+    }
+}
+
+float FxPanel::getChorusRateHz() const
+{
+    using SourceFx::Param;
+    if (valueOf (Param::chorusRateSync) < 0.5f)
+        return valueOf (Param::chorusRate);
+    const double beatSeconds = 60.0 / juce::jlimit (SourceHelpers::minBpm, SourceHelpers::maxBpm, currentBpm);
+    return (float) (1.0 / (SourceHelpers::getSyncDivisionBeats ((int) valueOf (Param::chorusRateDivision)) * beatSeconds));
+}
+
+float FxPanel::getDelayTimeMs() const
+{
+    using SourceFx::Param;
+    if (valueOf (Param::delayTimeSync) < 0.5f)
+        return valueOf (Param::delayTime);
+    const double beatSeconds = 60.0 / juce::jlimit (SourceHelpers::minBpm, SourceHelpers::maxBpm, currentBpm);
+    return (float) juce::jlimit (1.0, (double) SourceFxChain::maxDelayTimeMs,
+                                 SourceHelpers::getSyncDivisionBeats ((int) valueOf (Param::delayTimeDivision)) * beatSeconds * 1000.0);
+}
+
+void FxPanel::updateVisualizations()
+{
+    using SourceFx::Param;
+    for (auto* effect : effects)
+        if (effect->visualization != nullptr && effect->enabledParamIndex >= 0)
+            effect->visualization->setEffectOn (currentValues[(size_t) effect->enabledParamIndex] >= 0.5f);
+    if (auto* drive = findEffect ("Drive"))
+        static_cast<DriveVisualization*> (drive->visualization.get())->setValues (valueOf (Param::driveAmount), valueOf (Param::driveOutput), valueOf (Param::driveMix));
+    if (auto* chorus = findEffect ("Chorus"))
+        static_cast<ChorusVisualization*> (chorus->visualization.get())->setValues (getChorusRateHz(), valueOf (Param::chorusDepth), valueOf (Param::chorusCentreDelay),
+                                                                                    valueOf (Param::chorusFeedback), valueOf (Param::chorusMix));
+    if (auto* eq = findEffect ("EQ"))
+    {
+        std::array<EqVisualization::Band, SourceFx::numEqBands> bands;
+        for (size_t b = 0; b < bands.size(); ++b)
+        {
+            const auto& info = SourceFx::getEqBands()[b];
+            bands[b] = { valueOf (info.frequency), valueOf (info.gain), valueOf (info.q) };
+        }
+        static_cast<EqVisualization*> (eq->visualization.get())->setBands (bands);
+    }
+    if (auto* delay = findEffect ("Delay"))
+        static_cast<DelayVisualization*> (delay->visualization.get())->setValues (getDelayTimeMs(), valueOf (Param::delayFeedback), valueOf (Param::delayDamping),
+                                                                                  valueOf (Param::delayMix), valueOf (Param::delayPingPong) >= 0.5f);
+    if (auto* compressor = findEffect ("Compressor"))
+        static_cast<CompressorVisualization*> (compressor->visualization.get())->setValues (valueOf (Param::compressorThreshold), valueOf (Param::compressorRatio),
+                                                                                            valueOf (Param::compressorMakeup));
+    reverbVisualization.setEffectOn (valueOf (Param::reverbEnabled) >= 0.5f);
+    reverbVisualization.setValues (reverbValues[0], reverbValues[1], reverbValues[2], reverbValues[3] >= 0.5f, reverbValues[4], reverbValues[5]);
+}
+
+void FxPanel::updateLive (float inputLevelDb, float compressorInputLevelDb, float gainReductionDb, double bpm, double elapsedSeconds)
+{
+    gainReductionMeter.setValue (gainReductionDb);
+    if (bpm != currentBpm)
+    {
+        currentBpm = bpm;
+        updateVisualizations();  // Synced rates and times
+    }
+    if (auto* drive = findEffect ("Drive"))
+        static_cast<DriveVisualization*> (drive->visualization.get())->setInputLevel (inputLevelDb);
+    if (auto* compressor = findEffect ("Compressor"))
+        static_cast<CompressorVisualization*> (compressor->visualization.get())->setInputLevel (compressorInputLevelDb);
+    if (auto* chorus = findEffect ("Chorus"); chorus != nullptr && valueOf (SourceFx::Param::chorusEnabled) >= 0.5f)
+        static_cast<ChorusVisualization*> (chorus->visualization.get())->advance (elapsedSeconds);
 }
 
 void FxPanel::Control::updateSyncVisibility()
@@ -182,6 +310,14 @@ void FxPanel::sendReverbParameters()
 void FxPanel::updateFromState (const juce::ValueTree& presetState)
 {
     const auto& infos = SourceFx::getParamInfos();
+    for (size_t i = 0; i < infos.size(); ++i)
+        currentValues[i] = presetState.getProperty (infos[i].getIdentifier(), infos[i].defaultValue);
+    const std::array<std::pair<juce::Identifier, float>, 6> reverbIds {{
+        { SourceIDs::reverbRoomSize, 0.5f }, { SourceIDs::reverbDamping, 0.5f }, { SourceIDs::reverbWidth, 1.0f },
+        { SourceIDs::reverbFreezeMode, 0.0f }, { SourceIDs::reverbWetLevel, 0.0f }, { SourceIDs::reverbDryLevel, 1.0f } }};
+    for (size_t i = 0; i < reverbIds.size(); ++i)
+        reverbValues[i] = presetState.getProperty (reverbIds[i].first, reverbIds[i].second);
+    updateVisualizations();
     for (auto* effect : effects)
     {
         const bool enabled = effect->enabledParamIndex >= 0
@@ -234,10 +370,42 @@ void FxPanel::layoutCard (EffectCard& effect)
     auto& card = *effect.card;
     effect.enabledToggle.setBounds (card.getLocalBounds().reduced (8, 6).removeFromTop (22).removeFromRight (52));
     auto c = card.getContentBounds();
+    const bool isEq = effect.name == "EQ", isCompressor = effect.name == "Compressor";
+
+    // The controls at the bottom (in the EQ, the band buttons and the controls of the selected band)
+    std::vector<Control*> visibleControls;
     for (auto* control : effect.controls)
     {
-        auto row = c.removeFromTop (rowHeight);
-        c.removeFromTop (rowGap);
+        const bool visible = ! isEq || isEqBandControl (*control, selectedEqBand);
+        const bool isToggle = SourceFx::getParamInfos()[(size_t) control->paramIndex].isToggle;
+        const bool synced = control->syncParamIndex >= 0 && control->syncButton.getToggleState();
+        control->label.setVisible (visible && ! isToggle);
+        control->toggle.setVisible (visible && isToggle);
+        control->slider.setVisible (visible && ! isToggle && ! synced);
+        if (visible)
+            visibleControls.push_back (control);
+    }
+    const int numRows = (int) visibleControls.size() + (isEq ? 1 : 0) + (isCompressor ? 1 : 0);
+    auto controlsArea = c.removeFromBottom (juce::jmin (c.getHeight(), numRows * (rowHeight + rowGap) - rowGap));
+    c.removeFromBottom (8);
+    if (effect.visualization != nullptr)
+    {
+        effect.visualization->setVisible (c.getHeight() >= 40);
+        effect.visualization->setBounds (c);
+    }
+
+    if (isEq)
+    {
+        auto row = controlsArea.removeFromTop (rowHeight);
+        controlsArea.removeFromTop (rowGap);
+        const int width = row.getWidth() / SourceFx::numEqBands;
+        for (auto& button : eqBandButtons)
+            button.setBounds (row.removeFromLeft (width).reduced (2, 0));
+    }
+    for (auto* control : visibleControls)
+    {
+        auto row = controlsArea.removeFromTop (rowHeight);
+        controlsArea.removeFromTop (rowGap);
         if (SourceFx::getParamInfos()[(size_t) control->paramIndex].isToggle)
         {
             control->toggle.setBounds (row.removeFromLeft (labelWidth + 60));
@@ -254,10 +422,10 @@ void FxPanel::layoutCard (EffectCard& effect)
             control->slider.setBounds (row);
         }
     }
-    if (effect.name == "Compressor")
+    if (isCompressor)
     {
         // The gain reduction meter, below the controls
-        auto row = c.removeFromTop (rowHeight);
+        auto row = controlsArea.removeFromTop (rowHeight);
         gainReductionLabel.setBounds (row.removeFromLeft (labelWidth));
         gainReductionMeter.setBounds (row);
     }
@@ -265,7 +433,7 @@ void FxPanel::layoutCard (EffectCard& effect)
 
 void FxPanel::resized()
 {
-    // Cards in processing order, in a grid (3 columns, or 2 in narrow layouts)
+    // Cards in processing order, in a grid (3 columns, or 2 in narrow layouts) that fills the panel
     std::vector<juce::Component*> cards;
     for (int i = 0; i < effects.size(); ++i)
     {
@@ -276,10 +444,7 @@ void FxPanel::resized()
     const int gap = 8;
     const int columns = getWidth() >= 1000 ? 3 : 2;
     const int rows = ((int) cards.size() + columns - 1) / columns;
-    int maxControls = (int) reverbControls.size();
-    for (auto* effect : effects)
-        maxControls = juce::jmax (maxControls, effect->controls.size() + (effect->name == "Compressor" ? 1 : 0));  // + the meter
-    const int cardHeight = juce::jmin ((getHeight() - (rows - 1) * gap) / rows, 26 + 16 + maxControls * (rowHeight + rowGap) + 6);
+    const int cardHeight = (getHeight() - (rows - 1) * gap) / rows;
     const int cardWidth = (getWidth() - (columns - 1) * gap) / columns;
     for (size_t i = 0; i < cards.size(); ++i)
     {
@@ -291,10 +456,14 @@ void FxPanel::resized()
 
     reverbEnabledToggle.setBounds (reverbCard.getLocalBounds().reduced (8, 6).removeFromTop (22).removeFromRight (52));
     auto c = reverbCard.getContentBounds();
+    auto controlsArea = c.removeFromBottom (juce::jmin (c.getHeight(), (int) reverbControls.size() * (rowHeight + rowGap) - rowGap));
+    c.removeFromBottom (8);
+    reverbVisualization.setVisible (c.getHeight() >= 40);
+    reverbVisualization.setBounds (c);
     for (auto& control : reverbControls)
     {
-        auto row = c.removeFromTop (rowHeight);
-        c.removeFromTop (rowGap);
+        auto row = controlsArea.removeFromTop (rowHeight);
+        controlsArea.removeFromTop (rowGap);
         control.label.setBounds (row.removeFromLeft (labelWidth));
         control.slider.setBounds (row);
     }

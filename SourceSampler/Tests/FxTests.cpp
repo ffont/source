@@ -132,7 +132,7 @@ public:
             const int delaySamples = (int) (0.125 * sampleRate);
             expectGreaterThan (buffer.getMagnitude (0, delaySamples + 20, 200), 0.3f, "Repeat after a 1/16 note");
             expectLessThan (buffer.getMagnitude (0, 400, delaySamples - 500), 1.0e-4f, "Not after the unsynced 100 ms");
-            for (const char* id : { "fxChorusRate", "fxPhaserRate", "fxDelayTime" })
+            for (const char* id : { "fxChorusRate", "fxDelayTime" })
             {
                 expect (SourceFx::findParam (juce::String (id) + "Sync") >= 0, id);
                 expect (SourceFx::findParam (juce::String (id) + "Division") >= 0, id);
@@ -204,16 +204,14 @@ public:
             expectEquals (fx->getCompressorGainReductionDb(), 0.0f, "Off: no reduction");
         }
 
-        beginTest ("Chorus and phaser modify the signal without blowing up");
+        beginTest ("Chorus modifies the signal without blowing up");
         {
-            for (auto enabled : { Param::chorusEnabled, Param::phaserEnabled })
+            for (auto enabled : { Param::chorusEnabled })
             {
                 auto fx = makeChain();
                 fx->setParameter (enabled, 1.0f);
                 fx->setParameter (Param::chorusMix, 1.0f);
-                fx->setParameter (Param::phaserMix, 1.0f);
                 fx->setParameter (Param::chorusFeedback, 0.95f);
-                fx->setParameter (Param::phaserFeedback, 0.95f);
                 auto input = sine (440.0f, 0.5f, 48000);
                 auto output = input;
                 process (*fx, output);
@@ -224,6 +222,60 @@ public:
                 expectGreaterThan (maxDifference, 0.05f);
                 expectLessThan (output.getMagnitude (0, 0, 48000), 10.0f);
             }
+        }
+
+        beginTest ("EQ: a peak band boosts its frequency by its gain, flat bands don't change the signal");
+        {
+            auto rmsDb = [] (const juce::AudioBuffer<float>& b) { return juce::Decibels::gainToDecibels (b.getRMSLevel (0, 24000, 24000)); };
+            for (const float frequency : { 1000.0f, 100.0f })
+            {
+                auto fx = makeChain();
+                fx->setParameter (Param::eqEnabled, 1.0f);
+                auto flat = sine (frequency, 0.1f, 48000);
+                const float inputDb = rmsDb (flat);
+                process (*fx, flat);
+                expectWithinAbsoluteError (rmsDb (flat), inputDb, 0.1f, "All bands at 0 dB: flat");
+
+                fx->setParameter (Param::eqMid1Freq, 1000.0f);
+                fx->setParameter (Param::eqMid1Gain, 12.0f);
+                fx->setParameter (Param::eqMid1Q, 2.0f);
+                auto boosted = sine (frequency, 0.1f, 48000);
+                process (*fx, boosted);
+                if (frequency == 1000.0f)
+                    expectWithinAbsoluteError (rmsDb (boosted) - inputDb, 12.0f, 0.3f, "Boosted by the band's gain at its frequency");
+                else
+                    expectLessThan (rmsDb (boosted) - inputDb, 0.5f, "Far from the band: almost unchanged");
+            }
+
+            beginTest ("EQ: the response used by the UI matches the processing");
+            const double sampleRate = 48000.0;
+            const auto peak = SourceFx::getEqBandCoefficients (SourceFx::EqBandType::peak, sampleRate, 1000.0f, 1.0f, 6.0f);
+            expectWithinAbsoluteError (juce::Decibels::gainToDecibels (SourceFx::getBiquadMagnitude (peak, 1000.0, sampleRate)), 6.0, 0.01);
+            expectWithinAbsoluteError (juce::Decibels::gainToDecibels (SourceFx::getBiquadMagnitude (peak, 20.0, sampleRate)), 0.0, 0.1);
+            const auto lowShelf = SourceFx::getEqBandCoefficients (SourceFx::EqBandType::lowShelf, sampleRate, 200.0f, 0.71f, -9.0f);
+            expectWithinAbsoluteError (juce::Decibels::gainToDecibels (SourceFx::getBiquadMagnitude (lowShelf, 20.0, sampleRate)), -9.0, 0.3);
+            expectWithinAbsoluteError (juce::Decibels::gainToDecibels (SourceFx::getBiquadMagnitude (lowShelf, 10000.0, sampleRate)), 0.0, 0.1);
+            const auto highShelf = SourceFx::getEqBandCoefficients (SourceFx::EqBandType::highShelf, sampleRate, 4000.0f, 0.71f, 6.0f);
+            expectWithinAbsoluteError (juce::Decibels::gainToDecibels (SourceFx::getBiquadMagnitude (highShelf, 18000.0, sampleRate)), 6.0, 0.3);
+            const auto aboveNyquist = SourceFx::getEqBandCoefficients (SourceFx::EqBandType::peak, 22050.0, 20000.0f, 1.0f, 6.0f);
+            expect (std::isfinite (SourceFx::getBiquadMagnitude (aboveNyquist, 5000.0, 22050.0)), "Frequencies above Nyquist are limited");
+        }
+
+        beginTest ("Levels for the visualizations");
+        {
+            auto fx = makeChain();
+            auto loud = sine (440.0f, 0.5f, 4800);
+            process (*fx, loud);
+            expectWithinAbsoluteError (fx->getInputLevelDb(), juce::Decibels::gainToDecibels (0.5f / std::sqrt (2.0f)), 0.5f);
+            expectEquals (fx->getCompressorInputLevelDb(), -100.0f, "Compressor off");
+            fx->setParameter (Param::compressorEnabled, 1.0f);
+            auto again = sine (440.0f, 0.5f, 4800);
+            process (*fx, again);
+            expectWithinAbsoluteError (fx->getCompressorInputLevelDb(), fx->getInputLevelDb(), 0.5f, "Nothing before it changes the level");
+            juce::AudioBuffer<float> silence (2, 4800);
+            silence.clear();
+            process (*fx, silence);
+            expectEquals (fx->getInputLevelDb(), -100.0f);
         }
 
         beginTest ("Reverb can be switched off");

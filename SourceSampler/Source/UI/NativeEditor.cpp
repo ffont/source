@@ -723,7 +723,12 @@ void SourceNativeEditor::timerCallback()
     if (sourceSampler.isPresetModified() != presetModifiedLabel.isVisible())
         presetModifiedLabel.setVisible (sourceSampler.isPresetModified());
     if (fxPanel.isVisible())
-        fxPanel.setCompressorGainReduction (sourceSampler.getCompressorGainReductionDb());
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+        fxPanel.updateLive (sourceSampler.getFxInputLevelDb(), sourceSampler.getCompressorInputLevelDb(), sourceSampler.getCompressorGainReductionDb(),
+                            sourceSampler.getCurrentBpm(), lastFxUpdateTime > 0.0 ? juce::jmin (0.2, now - lastFxUpdateTime) : 0.0);
+        lastFxUpdateTime = now;
+    }
     const auto voices = sourceSampler.getVoicesInfo();
     voicesComponent.setVoices (voices);
     {

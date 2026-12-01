@@ -85,6 +85,8 @@ public:
     void setFxParameter (SourceFx::Param param, float value) noexcept { fxChain.setParameter (param, value); }
     float getFxParameter (SourceFx::Param param) const noexcept { return fxChain.getParameter (param); }
     float getCompressorGainReductionDb() const noexcept { return fxChain.getCompressorGainReductionDb(); }
+    float getFxInputLevelDb() const noexcept { return fxChain.getInputLevelDb(); }
+    float getCompressorInputLevelDb() const noexcept { return fxChain.getCompressorInputLevelDb(); }
     
 private:
     //==============================================================================

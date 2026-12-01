@@ -27,6 +27,8 @@ SourceFxChain::SourceFxChain()
     reverbParameters.width = 1.0f;
     reverbParameters.freezeMode = 0.0f;
     setReverbParameters (reverbParameters);
+    for (auto& filter : eqFilters)
+        filter.state = new juce::dsp::IIR::Coefficients<float> (1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);  // Assigned (no allocation) later
 }
 
 void SourceFxChain::prepare (const juce::dsp::ProcessSpec& spec)
@@ -42,7 +44,8 @@ void SourceFxChain::prepare (const juce::dsp::ProcessSpec& spec)
     updateProcessors();
 
     chorus.prepare (spec);
-    phaser.prepare (spec);
+    for (auto& filter : eqFilters)
+        filter.prepare (spec);
     reverb.prepare (spec);
     compressor.prepare (spec);
     compressorMakeup.prepare (spec);
@@ -57,7 +60,8 @@ void SourceFxChain::prepare (const juce::dsp::ProcessSpec& spec)
 void SourceFxChain::reset()
 {
     chorus.reset();
-    phaser.reset();
+    for (auto& filter : eqFilters)
+        filter.reset();
     reverb.reset();
     compressor.reset();
     compressorMakeup.reset();
@@ -84,14 +88,6 @@ float SourceFxChain::getChorusRate() const noexcept
         return value (Param::chorusRate);
     const double beatSeconds = 60.0 / juce::jlimit (SourceHelpers::minBpm, SourceHelpers::maxBpm, currentTempo);
     return (float) juce::jlimit (0.01, 50.0, 1.0 / (SourceHelpers::getSyncDivisionBeats ((int) value (Param::chorusRateDivision)) * beatSeconds));
-}
-
-float SourceFxChain::getPhaserRate() const noexcept
-{
-    if (! isOn (Param::phaserRateSync))
-        return value (Param::phaserRate);
-    const double beatSeconds = 60.0 / juce::jlimit (SourceHelpers::minBpm, SourceHelpers::maxBpm, currentTempo);
-    return (float) juce::jlimit (0.01, 50.0, 1.0 / (SourceHelpers::getSyncDivisionBeats ((int) value (Param::phaserRateDivision)) * beatSeconds));
 }
 
 float SourceFxChain::getDelayTimeMs() const noexcept
@@ -121,7 +117,7 @@ void SourceFxChain::updateProcessors()
                 switch ((Param) i)
                 {
                     case Param::chorusEnabled:     chorus.reset(); break;
-                    case Param::phaserEnabled:     phaser.reset(); break;
+                    case Param::eqEnabled:         for (auto& filter : eqFilters) filter.reset(); break;
                     case Param::delayEnabled:      delayLine.reset(); delayDampingState = {}; break;
                     case Param::compressorEnabled: compressor.reset(); break;
                     case Param::reverbEnabled:     reverb.reset(); break;
@@ -141,9 +137,8 @@ void SourceFxChain::updateProcessors()
         return hasChanged (value) || hasChanged (sync) || hasChanged (division) || (tempoChanged && isOn (sync));
     };
     const bool chorusRateChanged = syncedChanged (Param::chorusRate, Param::chorusRateSync, Param::chorusRateDivision);
-    const bool phaserRateChanged = syncedChanged (Param::phaserRate, Param::phaserRateSync, Param::phaserRateDivision);
     const bool delayTimeChanged = syncedChanged (Param::delayTime, Param::delayTimeSync, Param::delayTimeDivision);
-    anyChanged = anyChanged || chorusRateChanged || phaserRateChanged || delayTimeChanged;
+    anyChanged = anyChanged || chorusRateChanged || delayTimeChanged;
 
     if (anyChanged)
     {
@@ -157,11 +152,12 @@ void SourceFxChain::updateProcessors()
         if (hasChanged (Param::chorusFeedback))    chorus.setFeedback (value (Param::chorusFeedback));
         if (hasChanged (Param::chorusMix))         chorus.setMix (value (Param::chorusMix));
 
-        if (phaserRateChanged)                         phaser.setRate (getPhaserRate());
-        if (hasChanged (Param::phaserDepth))           phaser.setDepth (value (Param::phaserDepth));
-        if (hasChanged (Param::phaserCentreFrequency)) phaser.setCentreFrequency (value (Param::phaserCentreFrequency));
-        if (hasChanged (Param::phaserFeedback))        phaser.setFeedback (value (Param::phaserFeedback));
-        if (hasChanged (Param::phaserMix))             phaser.setMix (value (Param::phaserMix));
+        for (size_t b = 0; b < (size_t) SourceFx::numEqBands; ++b)
+        {
+            const auto& band = SourceFx::getEqBands()[b];
+            if (hasChanged (band.frequency) || hasChanged (band.gain) || hasChanged (band.q))
+                *eqFilters[b].state = SourceFx::getEqBandCoefficients (band.type, sampleRate, value (band.frequency), value (band.q), value (band.gain));
+        }
 
         if (delayTimeChanged)
         {
@@ -204,17 +200,32 @@ void SourceFxChain::updateProcessors()
     }
 }
 
+static float getRmsLevelDb (const juce::dsp::AudioBlock<float>& block)
+{
+    double sum = 0.0;
+    for (size_t ch = 0; ch < block.getNumChannels(); ++ch)
+    {
+        const auto* data = block.getChannelPointer (ch);
+        for (size_t i = 0; i < block.getNumSamples(); ++i)
+            sum += (double) data[i] * (double) data[i];
+    }
+    const double meanSquare = sum / (double) juce::jmax ((size_t) 1, block.getNumChannels() * block.getNumSamples());
+    return meanSquare > 1.0e-10 ? (float) (10.0 * std::log10 (meanSquare)) : -100.0f;
+}
+
 void SourceFxChain::process (const juce::dsp::ProcessContextReplacing<float>& context)
 {
     updateProcessors();
     auto& block = context.getOutputBlock();
+    inputLevelDb.store (getRmsLevelDb (block), std::memory_order_relaxed);
 
     if (isOn (Param::driveEnabled))
         processDrive (block);
     if (isOn (Param::chorusEnabled))
         chorus.process (context);
-    if (isOn (Param::phaserEnabled))
-        phaser.process (context);
+    if (isOn (Param::eqEnabled))
+        for (auto& filter : eqFilters)
+            filter.process (context);
     if (isOn (Param::delayEnabled))
         processDelay (block);
     if (isOn (Param::reverbEnabled))
@@ -234,6 +245,7 @@ void SourceFxChain::process (const juce::dsp::ProcessContextReplacing<float>& co
             return sum;
         };
         const double before = sumOfSquares();
+        compressorInputLevelDb.store (getRmsLevelDb (block), std::memory_order_relaxed);
         compressor.process (context);
         const double after = sumOfSquares();
         const float reduction = before > 1.0e-10 ? juce::jmin (0.0f, (float) (10.0 * std::log10 (juce::jmax (1.0e-20, after) / before))) : 0.0f;
@@ -243,6 +255,7 @@ void SourceFxChain::process (const juce::dsp::ProcessContextReplacing<float>& co
     else
     {
         compressorGainReductionDb.store (0.0f, std::memory_order_relaxed);
+        compressorInputLevelDb.store (-100.0f, std::memory_order_relaxed);
     }
 }
 
