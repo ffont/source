@@ -70,14 +70,15 @@ public:
     /** The content of that call-out box (e.g. to render it for debugging). */
     std::unique_ptr<juce::Component> createMappingsView (int macroIndex);
     /** The display name of a mapping's parameter and its range ("Cutoff", "200 → 8.00k"). */
-    juce::String getParameterName (const juce::String& parameterName) const;
+    juce::String getParameterName (const juce::String& parameterName, const juce::String& soundUUID = {}) const;
     static juce::String getRangeText (const MacroMapping& mapping);
 
     /** The text of the learn hint (or message), e.g. for tests. */
     juce::String getHintText() const { return hintLabel.getText(); }
 
     /** The display name of a sound parameter (as in the sound editor). */
-    std::function<juce::String (const juce::String&)> getParameterDisplayName;
+    /** The display name of a target (sound parameter or modulator setting, see ModulationTargets.h) of a sound. */
+    std::function<juce::String (const juce::String& name, const juce::ValueTree& soundState)> getParameterDisplayName;
 
     void paint (juce::Graphics& g) override;
     void resized() override;

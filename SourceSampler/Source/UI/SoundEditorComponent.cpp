@@ -472,6 +472,37 @@ static juce::String getDisplayNameForParameter (const juce::String& name)
     return it != names.end() ? it->second : name;
 }
 
+/** The name of a sound parameter outside its group in the editor (lists of targets, macros): "Filter attack". */
+static juce::String getLongDisplayNameForParameter (const juce::String& name)
+{
+    static const std::map<juce::String, juce::String> names {
+        { "filterAttack", "Filter attack" }, { "filterDecay", "Filter decay" }, { "filterSustain", "Filter sustain" },
+        { "filterRelease", "Filter release" }, { "filterADSR2CutoffAmt", "Filter env amount" }, { "filterKeyboardTracking", "Filter KB tracking" },
+        { "filterRessonance", "Resonance" }, { "attack", "Amp attack" }, { "decay", "Amp decay" }, { "sustain", "Amp sustain" },
+        { "release", "Amp release" },
+    };
+    auto it = names.find (name);
+    return it != names.end() ? it->second : getDisplayNameForParameter (name);
+}
+
+/** The sound parameters that can be targets (see ModulationTargets.h), and their names. */
+static const juce::StringArray& getSoundTargetNames()
+{
+    static const juce::StringArray names = SourceSound::getModulatableParameterNames();
+    return names;
+}
+static const juce::StringArray& getSoundTargetDisplayNames()
+{
+    static const juce::StringArray displayNames = []
+    {
+        juce::StringArray result;
+        for (const auto& name : getSoundTargetNames())
+            result.add (getLongDisplayNameForParameter (name));
+        return result;
+    }();
+    return displayNames;
+}
+
 ParameterControl::ParameterControl (const SoundParameterInfo& infoToUse, std::function<void (const SoundParameterInfo&, float)> changeCallback)
     : info (infoToUse), onChange (std::move (changeCallback))
 {
@@ -909,10 +940,34 @@ void ModulatorsComponent::ModulatorRow::updateSyncVisibility()
     attackDivision.setVisible (sync);
 }
 
-const SoundParameterInfo* ModulatorsComponent::Row::getTargetInfo() const
+void ModulatorsComponent::Row::setTargets (const juce::StringArray& names, const juce::StringArray& displayNames, int numSoundParameters)
 {
-    const int index = target.getSelectedItemIndex();
-    return juce::isPositiveAndBelow (index, parameterNames.size()) ? findSoundParameterInfo (parameterNames[index]) : nullptr;
+    if (names == parameterNames && displayNames == targetDisplayNames)
+        return;
+    const auto selected = getTargetName();
+    parameterNames = names;
+    targetDisplayNames = displayNames;
+    target.clear (juce::dontSendNotification);
+    target.setTextWhenNothingSelected ("No target");
+    target.addSectionHeading ("Sound");
+    for (int i = 0; i < names.size(); ++i)
+    {
+        if (i == numSoundParameters)
+            target.addSectionHeading ("Modulators");
+        target.addItem (displayNames[i], i + 1);
+    }
+    setTargetName (selected);
+}
+
+juce::String ModulatorsComponent::Row::getTargetName() const
+{
+    const int id = target.getSelectedId();
+    return id > 0 ? parameterNames[id - 1] : juce::String();
+}
+
+void ModulatorsComponent::Row::setTargetName (const juce::String& name)
+{
+    target.setSelectedId (parameterNames.indexOf (name) + 1, juce::dontSendNotification);
 }
 
 void ModulatorsComponent::Row::setUpRangeText (bool offsets)
@@ -921,26 +976,24 @@ void ModulatorsComponent::Row::setUpRangeText (bool offsets)
     {
         s->slider.textFromValueFunction = [this, offsets] (double normalised)
         {
-            const auto* info = getTargetInfo();
-            if (info == nullptr)
+            const auto t = getTarget();
+            if (! t.valid)
                 return juce::String (normalised, 2);
-            // Octave scale parameters (the cutoff): offsets in octaves, values in Hz on a logarithmic scale
-            const bool octaves = SourceHelpers::isOctaveScaleParameter (info->name);
-            const double value = offsets ? SourceHelpers::normalisedOffsetToParameterUnits (normalised, info->minValue, info->maxValue, octaves)
-                                         : SourceHelpers::normalisedToParameterValue (normalised, info->minValue, info->maxValue, octaves);
-            if (offsets && octaves)
+            // Octave scale targets (the cutoff, rates): offsets in octaves, values on a logarithmic scale
+            const double value = offsets ? SourceHelpers::normalisedOffsetToParameterUnits (normalised, t.minValue, t.maxValue, t.octaves)
+                                         : SourceHelpers::normalisedToParameterValue (normalised, t.minValue, t.maxValue, t.octaves);
+            if (offsets && t.octaves)
                 return SourceHelpers::formatOctaves (value);
-            return SourceHelpers::formatParameterAmount (value, info->minValue, info->maxValue, offsets);
+            return SourceHelpers::formatParameterAmount (value, t.minValue, t.maxValue, offsets);
         };
         s->slider.valueFromTextFunction = [this, offsets] (const juce::String& text)
         {
-            const auto* info = getTargetInfo();
-            if (info == nullptr)
+            const auto t = getTarget();
+            if (! t.valid)
                 return text.getDoubleValue();
-            const bool octaves = SourceHelpers::isOctaveScaleParameter (info->name);
             const double value = SourceHelpers::parseParameterAmount (text);
-            return offsets ? SourceHelpers::parameterUnitsToNormalisedOffset (value, info->minValue, info->maxValue, octaves)
-                           : SourceHelpers::parameterValueToNormalised (value, info->minValue, info->maxValue, octaves);
+            return offsets ? SourceHelpers::parameterUnitsToNormalisedOffset (value, t.minValue, t.maxValue, t.octaves)
+                           : SourceHelpers::parameterValueToNormalised (value, t.minValue, t.maxValue, t.octaves);
         };
     }
     updateRangeText();
@@ -960,14 +1013,14 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
     const char* typeNames[] = { "LFO", "ADSR", "Steps", "Pressure", "Velocity", "Slide (MPE only)", "Glide (MPE only)", "Mod wheel" };
     typeLabel.setText (typeNames[juce::jlimit (0, 7, (int) type)], juce::dontSendNotification);
     typeLabel.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+    typeLabel.setMinimumHorizontalScale (0.8f);
     typeLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     addAndMakeVisible (typeLabel);
 
-    parameterNames = SourceSound::getModulatableParameterNames();
-    for (int i = 0; i < parameterNames.size(); ++i)
-        target.addItem (getDisplayNameForParameter (parameterNames[i]), i + 1);
-    target.setSelectedItemIndex (juce::jmax (0, parameterNames.indexOf (SourceDefaults::modulatorParameterName)), juce::dontSendNotification);
-    target.setTooltip ("Parameter modulated by this modulator");
+    // The sound's parameters (the settings of the other modulators are added by updateTargets)
+    setTargets (getSoundTargetNames(), getSoundTargetDisplayNames(), getSoundTargetNames().size());
+    setTargetName (SourceDefaults::modulatorParameterName);
+    target.setTooltip ("What this modulator modulates: a parameter of the sound, or a setting of another modulator");
     addAndMakeVisible (target);
 
     auto setUp = [this, &owner] (LabelledSlider& s, double min, double max, double interval, double value, const juce::String& tooltip)
@@ -1067,6 +1120,14 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
 
     target.onChange = [this, &owner] { updateRangeText(); scope.repaint(); owner.sendModulator (*this); };
     removeButton.onClick = [this, &owner] { owner.actions.send (ACTION_REMOVE_MODULATOR, { owner.currentSoundUUID, uuid }); };
+    // Its settings can be targets of other modulators, MIDI CCs and macros (learn mode)
+    for (const auto& info : ModulationTargets::getSettings())
+        if (auto* slider = getSettingSlider (info.setting))
+            slider->onDragStart = [this, &owner, setting = info.setting]
+            {
+                if (owner.onTargetEdited != nullptr && uuid.isNotEmpty())
+                    owner.onTargetEdited (ModulationTargets::makeModulatorTarget (uuid, setting));
+            };
     addAndMakeVisible (removeButton);
     if (type == SourceHelpers::ModulatorType::adsr)
     {
@@ -1078,6 +1139,27 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
         scope.setTooltip ("Output of the modulator (one line per voice playing the sound); dashed lines are min and max");
         addAndMakeVisible (scope);
     }
+}
+
+TouchSafeSlider* ModulatorsComponent::ModulatorRow::getSettingSlider (ModulationTargets::Setting setting)
+{
+    if (! ModulationTargets::hasSetting (type, setting))
+        return nullptr;
+    using S = ModulationTargets::Setting;
+    switch (setting)
+    {
+        case S::lfoRate:   return &rate.slider;
+        case S::lfoAttack: return &lfoAttack.slider;
+        case S::stepsRate: return &stepsRate.slider;
+        case S::attack:    return &attack.slider;
+        case S::decay:     return &decay.slider;
+        case S::sustain:   return &sustain.slider;
+        case S::release:   return &release.slider;
+        case S::minRange:  return &minRange.slider;
+        case S::maxRange:  return &maxRange.slider;
+        case S::numSettings: break;
+    }
+    return nullptr;
 }
 
 bool ModulatorsComponent::ModulatorRow::isBeingEdited() const
@@ -1107,13 +1189,9 @@ ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner)
     source.onChange = [this, &owner] { setSource (isMacro()); owner.sendMapping (*this); };
     addAndMakeVisible (source);
 
-    for (const auto& info : getSoundParametersInfo())
-        if (info.midiCCEnabled && ! info.isInt)
-            parameterNames.add (info.name);
-    for (int i = 0; i < parameterNames.size(); ++i)
-        target.addItem (getDisplayNameForParameter (parameterNames[i]), i + 1);
-    target.setSelectedItemIndex (0, juce::dontSendNotification);
-    target.setTooltip ("Parameter set by this MIDI CC");
+    setTargets (getSoundTargetNames(), getSoundTargetDisplayNames(), getSoundTargetNames().size());
+    setTargetName (getSoundTargetNames()[0]);
+    target.setTooltip ("What this MIDI CC or macro sets: a parameter of the sound, or a setting of one of its modulators");
     target.onChange = [this, &owner] { updateRangeText(); scope.repaint(); owner.sendMapping (*this); };
     addAndMakeVisible (target);
 
@@ -1285,7 +1363,7 @@ void ModulatorsComponent::addMapping (bool macro)
     MappingRow row (*this);
     row.setSource (macro);
     row.uuid = juce::Uuid().toString();
-    row.target.setSelectedItemIndex (juce::jmax (0, row.parameterNames.indexOf ("filterCutoff")), juce::dontSendNotification);
+    row.setTargetName ("filterCutoff");
     sendMapping (row);
 }
 
@@ -1293,7 +1371,9 @@ void ModulatorsComponent::sendMapping (MappingRow& row)
 {
     if (currentSoundUUID.isEmpty())
         return;
-    const auto parameterName = row.parameterNames[juce::jmax (0, row.target.getSelectedItemIndex())];
+    const auto parameterName = row.getTargetName();
+    if (parameterName.isEmpty())
+        return;  // Mappings always have a target
     actions.send (ACTION_ADD_OR_UPDATE_CC_MAPPING, {
             currentSoundUUID, row.uuid, juce::String (row.getMappingNumber()), parameterName,
             juce::String (row.minRange.slider.getValue()), juce::String (row.maxRange.slider.getValue()) });
@@ -1303,10 +1383,9 @@ void ModulatorsComponent::sendModulator (ModulatorRow& row)
 {
     if (currentSoundUUID.isEmpty())
         return;
-    const auto parameterNames = SourceSound::getModulatableParameterNames();
     actions.send (ACTION_ADD_OR_UPDATE_MODULATOR, {
         currentSoundUUID, row.uuid, SourceHelpers::getModulatorTypeNames()[(int) row.type],
-        parameterNames[juce::jmax (0, row.target.getSelectedItemIndex())],
+        row.getTargetName(),
         juce::String (row.minRange.slider.getValue()), juce::String (row.maxRange.slider.getValue()),
         juce::String (juce::jmax (0, row.waveform.getSelectedItemIndex())), juce::String (row.rate.slider.getValue()),
         juce::String (row.attack.slider.getValue()), juce::String (row.decay.slider.getValue()),
@@ -1372,9 +1451,11 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
     }
 
     for (size_t i = 0; i < states.size(); ++i)
+        rows[(int) i]->uuid = states[i].getProperty (SourceIDs::uuid).toString();
+    updateTargets();
+    for (size_t i = 0; i < states.size(); ++i)
     {
         auto* row = rows[(int) i];
-        row->uuid = states[i].getProperty (SourceIDs::uuid).toString();
         if (row->kind == SourceIDs::MODULATOR)
             updateModulatorRow (*static_cast<ModulatorRow*> (row), states[i], mpeEnabled);
         else
@@ -1389,13 +1470,73 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
         resized();
 }
 
+juce::String ModulatorsComponent::getModulatorName (int index, SourceHelpers::ModulatorType type)
+{
+    const char* typeNames[] = { "LFO", "ADSR", "Steps", "Pressure", "Velocity", "Slide", "Glide", "Mod wheel" };
+    return juce::String (index + 1) + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + typeNames[juce::jlimit (0, 7, (int) type)];
+}
+
+static juce::String getSettingDisplayName (ModulationTargets::Setting setting)
+{
+    return juce::String (ModulationTargets::getSettingInfo (setting).displayName).toLowerCase();
+}
+
+juce::String ModulatorsComponent::getTargetDisplayName (const juce::String& targetName, const juce::ValueTree& soundState)
+{
+    const auto target = ModulationTargets::parse (targetName);
+    if (! target.isModulatorSetting())
+        return getLongDisplayNameForParameter (targetName);
+    int index = -1;
+    const auto modulator = ModulationTargets::findModulator (soundState, target.modulatorUUID, &index);
+    if (! modulator.isValid())
+        return "Modulator " + getSettingDisplayName (target.setting);
+    const auto type = SourceHelpers::modulatorTypeFromName (modulator.getProperty (SourceIDs::modulatorType).toString());
+    return getModulatorName (index, type) + " " + getSettingDisplayName (target.setting);
+}
+
+void ModulatorsComponent::updateTargets()
+{
+    // Each modulator's number (targets refer to it), and the settings of the modulators as targets of the rows
+    // (not a modulator's own settings)
+    for (size_t i = 0; i < modulatorRows.size(); ++i)
+        modulatorRows[i]->typeLabel.setText (getModulatorName ((int) i, modulatorRows[i]->type)
+                                             + (SourceHelpers::isMpeOnlyModulatorType (modulatorRows[i]->type) ? " (MPE only)" : ""),
+                                             juce::dontSendNotification);
+    for (auto* row : rows)
+    {
+        auto names = getSoundTargetNames();
+        auto displayNames = getSoundTargetDisplayNames();
+        for (size_t k = 0; k < modulatorRows.size(); ++k)
+        {
+            const auto* modulatorRow = modulatorRows[k];
+            if (modulatorRow == row || modulatorRow->uuid.isEmpty())
+                continue;
+            for (const auto& info : ModulationTargets::getSettings())
+            {
+                if (! ModulationTargets::hasSetting (modulatorRow->type, info.setting))
+                    continue;
+                names.add (ModulationTargets::makeModulatorTarget (modulatorRow->uuid, info.setting));
+                displayNames.add (getModulatorName ((int) k, modulatorRow->type) + " " + getSettingDisplayName (info.setting));
+            }
+        }
+        row->setTargets (names, displayNames, getSoundTargetNames().size());
+    }
+}
+
+void ModulatorsComponent::forEachSettingSlider (const std::function<void (const juce::String&, ModulationTargets::Setting, TouchSafeSlider&)>& function)
+{
+    for (auto* row : modulatorRows)
+        for (const auto& info : ModulationTargets::getSettings())
+            if (auto* slider = row->getSettingSlider (info.setting))
+                function (row->uuid, info.setting, *slider);
+}
+
 void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const juce::ValueTree& state, bool mpeEnabled)
 {
     auto* row = &modulatorRow;
     // Slide and glide need MPE input
     if (SourceHelpers::isMpeOnlyModulatorType (row->type))
         row->scope.setMessage (mpeEnabled ? juce::String() : "MPE input is disabled (enable it in the Settings tab)", ! mpeEnabled);
-    const auto parameterNames = SourceSound::getModulatableParameterNames();
         const float minRange = state.getProperty (SourceIDs::minRange, SourceDefaults::modulatorMinRange);
         const float maxRange = state.getProperty (SourceIDs::maxRange, SourceDefaults::modulatorMaxRange);
         row->scope.setRange (minRange, maxRange);
@@ -1405,7 +1546,7 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
                                       (float) state.getProperty (SourceIDs::modRelease, SourceDefaults::modRelease));
         if (row->isBeingEdited())
             return;
-        row->target.setSelectedItemIndex (juce::jmax (0, parameterNames.indexOf (state.getProperty (SourceIDs::parameterName).toString())), juce::dontSendNotification);
+        row->setTargetName (state.getProperty (SourceIDs::parameterName).toString());
         row->minRange.slider.setValue (minRange, juce::dontSendNotification);
         row->maxRange.slider.setValue (maxRange, juce::dontSendNotification);
         row->updateRangeText();
@@ -1441,7 +1582,7 @@ void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTr
     row.scope.setRange ((float) state.getProperty (SourceIDs::minRange, 0.0f), (float) state.getProperty (SourceIDs::maxRange, 1.0f));
     if (row.isBeingEdited())
         return;
-    row.target.setSelectedItemIndex (juce::jmax (0, row.parameterNames.indexOf (parameterName)), juce::dontSendNotification);
+    row.setTargetName (parameterName);
     row.minRange.slider.setValue ((float) state.getProperty (SourceIDs::minRange, 0.0f), juce::dontSendNotification);
     row.maxRange.slider.setValue ((float) state.getProperty (SourceIDs::maxRange, 1.0f), juce::dontSendNotification);
     row.updateRangeText();
@@ -1774,6 +1915,11 @@ SoundEditorComponent::SoundEditorComponent (SourceSampler& s, SourceActionSender
             parameterChanged (*info, resonance);
     };
     parametersContent.addAndMakeVisible (modulators);
+    modulators.onTargetEdited = [this] (const juce::String& targetName)
+    {
+        if (onParameterEdited != nullptr)
+            onParameterEdited (soundUUID, targetName);
+    };
 
     parametersViewport.setViewedComponent (&parametersContent, false);
     parametersViewport.setScrollBarsShown (true, false);
@@ -1809,9 +1955,11 @@ void SoundEditorComponent::setSound (const juce::String& newSoundUUID)
     resized();
 }
 
-juce::String SoundEditorComponent::getParameterDisplayName (const juce::String& parameterName)
+juce::String SoundEditorComponent::getParameterDisplayName (const juce::String& parameterName, const juce::ValueTree& soundState)
 {
-    return getDisplayNameForParameter (parameterName);
+    if (ModulationTargets::parse (parameterName).isModulatorSetting())
+        return ModulatorsComponent::getTargetDisplayName (parameterName, soundState);
+    return getLongDisplayNameForParameter (parameterName);
 }
 
 void SoundEditorComponent::parameterChanged (const SoundParameterInfo& info, float value)
@@ -2064,6 +2212,22 @@ void SoundEditorComponent::updateModulationDots()
         }
         control->setModulationDots (std::move (dots));
     }
+
+    // Settings of the modulators modulated by other modulators
+    modulators.forEachSettingSlider ([&] (const juce::String& modulatorUUID, ModulationTargets::Setting setting, TouchSafeSlider& slider)
+    {
+        std::vector<TouchSafeSlider::ModulationDot> dots;
+        auto it = offsets.find (ModulationTargets::makeModulatorTarget (modulatorUUID, setting));
+        if (it != offsets.end())
+        {
+            const auto& info = ModulationTargets::getSettingInfo (setting);
+            const float value = ModulationTargets::findModulator (soundState, modulatorUUID).getProperty (info.id, slider.getValue());
+            for (const auto& [voiceIndex, offset] : it->second)
+                dots.push_back ({ SourceHelpers::applyModulationOffset (value, offset, info.minValue, info.maxValue, info.octaves),
+                                  SourceColours::voiceColour (voiceIndex) });
+        }
+        slider.setModulationDots (std::move (dots));
+    });
 }
 
 void SoundEditorComponent::updateLiveGraphs()

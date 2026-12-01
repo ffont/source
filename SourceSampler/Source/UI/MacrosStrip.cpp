@@ -146,7 +146,7 @@ public:
             rows[i]->setBounds (0, i * rowHeight, rowsContent.getWidth(), rowHeight);
     }
 
-    static constexpr int width = 340, rowHeight = 26, maxVisibleRows = 10;
+    static constexpr int width = 370, rowHeight = 26, maxVisibleRows = 10;
 
 private:
     struct Row : public juce::Component
@@ -181,7 +181,7 @@ private:
             b.removeFromLeft (8);
             g.setColour (SourceColours::text);
             g.setFont (juce::Font (juce::FontOptions (12.5f)));
-            g.drawText (popup.owner.getParameterName (mapping.parameterName), b.removeFromLeft (110), juce::Justification::centredLeft, true);
+            g.drawText (popup.owner.getParameterName (mapping.parameterName, mapping.soundUUID), b.removeFromLeft (130), juce::Justification::centredLeft, true);
             g.setColour (SourceColours::dimText);
             g.setFont (juce::Font (juce::FontOptions (12.0f)));
             g.drawText (getRangeText (mapping), b, juce::Justification::centredLeft, true);
@@ -363,6 +363,7 @@ MacrosStrip::MacroInfo MacrosStrip::getMacroInfo (int macroIndex) const
     // (counting each sound's: cutoff in two sounds and the pan of one are "3 parameters")
     MacroInfo info;
     std::set<juce::String> parameters;
+    juce::String firstSoundUUID;  // Of the first mapping (names of modulator settings depend on the sound)
     int numMappedParameters = 0;
     int soundIndex = 0;
     for (const auto& sound : sampler.state.getChildWithName (SourceIDs::PRESET))
@@ -374,6 +375,8 @@ MacrosStrip::MacroInfo MacrosStrip::getMacroInfo (int macroIndex) const
             if (mapping.hasType (SourceIDs::MIDI_CC_MAPPING) && (int) mapping.getProperty (SourceIDs::ccNumber, -1) == MACRO_CC_NUMBER_OFFSET + macroIndex)
                 soundParameters.insert (mapping.getProperty (SourceIDs::parameterName).toString());
         parameters.insert (soundParameters.begin(), soundParameters.end());
+        if (firstSoundUUID.isEmpty() && ! soundParameters.empty())
+            firstSoundUUID = sound.getProperty (SourceIDs::uuid).toString();
         numMappedParameters += (int) soundParameters.size();
         if (! soundParameters.empty())
             info.soundIndexes.push_back (soundIndex);
@@ -387,7 +390,7 @@ MacrosStrip::MacroInfo MacrosStrip::getMacroInfo (int macroIndex) const
         info.automaticName = juce::String (numMappedParameters) + " parameters";
     else
     {
-        const auto name = getParameterDisplayName != nullptr ? getParameterDisplayName (*parameters.begin()) : *parameters.begin();
+        const auto name = getParameterName (*parameters.begin(), firstSoundUUID);
         info.automaticName = numSounds > 1 ? name + " (" + juce::String (numSounds) + ")" : name;
     }
     return info;
@@ -431,7 +434,7 @@ void MacrosStrip::parameterEdited (const juce::String& soundUUID, const juce::St
     if (! ModulationTargets::parse (parameterName).valid)
     {
         // Shown in the hint while learning
-        const auto name = getParameterDisplayName != nullptr ? getParameterDisplayName (parameterName) : parameterName;
+        const auto name = getParameterName (parameterName, soundUUID);
         learnMessage = "\"" + name + "\" can't be assigned to a macro";
         learnMessageTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
         update();
@@ -524,23 +527,27 @@ void MacrosStrip::clearAllMappings (int macroIndex)
     update();
 }
 
-juce::String MacrosStrip::getParameterName (const juce::String& parameterName) const
+juce::String MacrosStrip::getParameterName (const juce::String& parameterName, const juce::String& soundUUID) const
 {
-    return getParameterDisplayName != nullptr ? getParameterDisplayName (parameterName) : parameterName;
+    if (getParameterDisplayName == nullptr)
+        return parameterName;
+    const auto soundState = soundUUID.isNotEmpty() ? sampler.state.getChildWithName (SourceIDs::PRESET).getChildWithProperty (SourceIDs::uuid, soundUUID)
+                                                   : juce::ValueTree();
+    return getParameterDisplayName (parameterName, soundState);
 }
 
 juce::String MacrosStrip::getRangeText (const MacroMapping& mapping)
 {
-    const auto* info = findSoundParameterInfo (mapping.parameterName);
-    if (info == nullptr)
-        return juce::String (mapping.minRange, 2) + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 ")) + juce::String (mapping.maxRange, 2);
-    const bool octaves = SourceHelpers::isOctaveScaleParameter (info->name);
-    auto text = [info, octaves] (float normalised)
+    const auto target = ModulationTargets::parse (mapping.parameterName);
+    const auto arrow = juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 "));
+    if (! target.valid)
+        return juce::String (mapping.minRange, 2) + arrow + juce::String (mapping.maxRange, 2);
+    auto text = [&target] (float normalised)
     {
-        const double value = SourceHelpers::normalisedToParameterValue (normalised, info->minValue, info->maxValue, octaves);
-        return SourceHelpers::formatParameterAmount (value, info->minValue, info->maxValue, false);
+        const double value = SourceHelpers::normalisedToParameterValue (normalised, target.minValue, target.maxValue, target.octaves);
+        return SourceHelpers::formatParameterAmount (value, target.minValue, target.maxValue, false);
     };
-    return text (mapping.minRange) + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 ")) + text (mapping.maxRange);
+    return text (mapping.minRange) + arrow + text (mapping.maxRange);
 }
 
 void MacrosStrip::showMappings (int macroIndex)

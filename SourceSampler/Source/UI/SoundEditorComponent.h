@@ -12,6 +12,8 @@
 
 #pragma once
 
+#include "ModulationTargets.h"
+
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
 #include "CCLicenseIcons.h"
@@ -216,6 +218,14 @@ public:
     void updateScopes (SourceSampler& sampler);
     /** Height needed at the given width (narrow rows show their oscilloscope below the controls). */
     int getIdealHeight (int width);
+    /** A modulator setting was edited by the user (its target name, see ModulationTargets.h), e.g. for macro learn. */
+    std::function<void (const juce::String& targetName)> onTargetEdited;
+    /** Calls the function with the slider of each setting of the modulators that can be a target. */
+    void forEachSettingSlider (const std::function<void (const juce::String& modulatorUUID, ModulationTargets::Setting, TouchSafeSlider&)>& function);
+    /** The display name of a target (sound parameter, or "2 · LFO rate" for a setting of a modulator of the sound). */
+    static juce::String getTargetDisplayName (const juce::String& targetName, const juce::ValueTree& soundState);
+    /** "2 · LFO": the number of a modulator in the sound (1-based) and its type. */
+    static juce::String getModulatorName (int index, SourceHelpers::ModulatorType type);
     void resized() override;
     void paint (juce::Graphics& g) override;
 
@@ -247,10 +257,15 @@ private:
         juce::Label typeLabel;
         juce::ComboBox target;
         juce::StringArray parameterNames;  // Target choices (the combo shows their display names)
+        juce::StringArray targetDisplayNames;
         LabelledSlider minRange { "Min" }, maxRange { "Max" };
         IconButton removeButton { "Remove", IconButton::Icon::remove };
-        /** The parameter selected in the target combo (nullptr if none). */
-        const SoundParameterInfo* getTargetInfo() const;
+        /** The target choices: the sound's parameters, then settings of modulators (if any). Keeps the selection. */
+        void setTargets (const juce::StringArray& names, const juce::StringArray& displayNames, int numSoundParameters);
+        /** The selected target (empty if none) and selecting one by name (none if it isn't a choice). */
+        juce::String getTargetName() const;
+        void setTargetName (const juce::String& name);
+        ModulationTargets::Target getTarget() const { return ModulationTargets::parse (getTargetName()); }
         /** Min and max are stored normalised (offsets of -1..1 of the target's range for modulators, 0..1 values for
             mappings) and shown and typed in the units of the target parameter. */
         void setUpRangeText (bool offsets);
@@ -291,7 +306,7 @@ private:
         void updateSyncVisibility();
         /** Pressure, velocity, slide and glide: their signal comes from the notes (only target, min and max). */
         bool isSourceType() const { return SourceHelpers::isNoteSignalModulatorType (type); }
-        int getTypeLabelWidth() const override { return SourceHelpers::isMpeOnlyModulatorType (type) ? 118 : typeLabelWidth; }
+        int getTypeLabelWidth() const override { return SourceHelpers::isMpeOnlyModulatorType (type) ? 136 : 92; }  // "2 · LFO"
         int getControlsHeight() const override
         {
             if (type == SourceHelpers::ModulatorType::steps) return 150;
@@ -300,6 +315,8 @@ private:
         }
         void resized() override;
         bool isBeingEdited() const override;
+        /** The slider of a setting (nullptr if the modulator doesn't have it). */
+        TouchSafeSlider* getSettingSlider (ModulationTargets::Setting setting);
         SourceHelpers::ModulatorType type;
         juce::ComboBox waveform;
         LabelledSlider rate { "Rate" }, lfoAttack { "Attack" };
@@ -336,6 +353,8 @@ private:
     void sendMapping (MappingRow& row);
     void updateModulatorRow (ModulatorRow& row, const juce::ValueTree& state, bool mpeEnabled);
     void updateMappingRow (MappingRow& row, const juce::ValueTree& state);
+    /** Updates the target choices of the rows (the settings of the other modulators) and the modulators' numbers. */
+    void updateTargets();
     /** The buttons that add modulators (the MIDI CC section has its own). */
     std::vector<juce::TextButton*> getAddButtons()
     {
@@ -373,7 +392,9 @@ public:
         macro in learn mode. */
     std::function<void (const juce::String& soundUUID, const juce::String& parameterName)> onParameterEdited;
     /** The name shown for a sound parameter ("Cutoff" for filterCutoff). */
-    static juce::String getParameterDisplayName (const juce::String& parameterName);
+    /** The name of a target outside the editor's groups ("Filter attack"; "2 · LFO rate" for a setting of a modulator of
+        the given sound, see ModulatorsComponent::getTargetDisplayName). */
+    static juce::String getParameterDisplayName (const juce::String& parameterName, const juce::ValueTree& soundState = {});
     void setPlayheads (std::vector<float> positions) { waveform.setPlayheads (std::move (positions)); }
     /** Updates the views of the voices playing the sound: the modulators' oscilloscopes and envelopes, the notes in the
         envelope graphs and the spectra in the filter graph (call it periodically). */

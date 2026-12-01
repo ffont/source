@@ -7,6 +7,7 @@
 */
 
 #include "NativeEditor.h"
+#include "ModulationTargets.h"
 #include "SourceSystemStats.h"
 #include "SourceUIBinaryData.h"
 #if JucePlugin_Build_Standalone
@@ -390,7 +391,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     content.addAndMakeVisible (soundList);
     content.addAndMakeVisible (soundEditor);
     // Macros (learn mode: the parameters edited in the sound editor are mapped to the chosen macro)
-    macrosStrip.getParameterDisplayName = [] (const juce::String& name) { return SoundEditorComponent::getParameterDisplayName (name); };
+    macrosStrip.getParameterDisplayName = [] (const juce::String& name, const juce::ValueTree& soundState) { return SoundEditorComponent::getParameterDisplayName (name, soundState); };
     soundEditor.onParameterEdited = [this] (const juce::String& uuid, const juce::String& name) { macrosStrip.parameterEdited (uuid, name); };
     content.addAndMakeVisible (macrosStrip);
 
@@ -522,7 +523,8 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
                 safe->macrosStrip.parameterEdited ({}, "timeStretch");
         });
     //  SOURCE_DEBUG_MODULATION=1           adds modulators to the first sound (LFOs on the cutoff and pan, an envelope on
-    //                                      the pitch) and plays it (the knobs and sliders show the modulated values)
+    //                                      the pitch, a slow LFO on the rate of the cutoff LFO, macro 1 on the pan LFO's
+    //                                      max) and plays it (the knobs and sliders show the modulated values)
     if (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MODULATION", {}) == "1")
         juce::Timer::callAfterDelay (2000, [safe = juce::Component::SafePointer<SourceNativeEditor> (this)]
         {
@@ -533,9 +535,14 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
                 if (! sound.hasType (SourceIDs::SOUND))
                     continue;
                 const auto uuid = sound.getProperty (SourceIDs::uuid).toString();
-                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_LFO, "filterCutoff", "-0.5", "0.5" });
-                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_LFO, "pan", "-0.4", "0.4" });
+                const auto cutoffLfo = juce::Uuid().toString(), panLfo = juce::Uuid().toString();
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, cutoffLfo, MODULATOR_TYPE_LFO, "filterCutoff", "-0.5", "0.5" });
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, panLfo, MODULATOR_TYPE_LFO, "pan", "-0.4", "0.4" });
                 safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_ADSR, "pitch", "0", "0.3" });
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_LFO,
+                                                                    ModulationTargets::makeModulatorTarget (cutoffLfo, ModulationTargets::Setting::lfoRate), "-0.3", "0.3", "0", "0.7" });
+                safe->sendAction (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET),
+                                                                     ModulationTargets::makeModulatorTarget (panLfo, ModulationTargets::Setting::maxRange), "0.5", "1" });
                 juce::Timer::callAfterDelay (300, [safe, uuid]
                 {
                     if (safe != nullptr)

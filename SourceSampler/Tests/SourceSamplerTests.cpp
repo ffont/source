@@ -13,6 +13,7 @@
 #include "SourceSampler.h"
 #include "SourceSystemStats.h"
 #include "UI/MacrosStrip.h"
+#include "ModulationTargets.h"
 #include <thread>
 
 
@@ -448,6 +449,22 @@ public:
             strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "timeStretch");
             expectEquals (numMacroMappings (first, 1), 1, "Time stretch can't be mapped");
             expect (strip.getHintText().contains ("can't be assigned to a macro"), strip.getHintText());
+            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "attack");
+            expectEquals (numMacroMappings (first, 1), 2, "Envelope times can be mapped");
+
+            // Settings of modulators (edited in the modulator's row)
+            const auto firstUUID = first.getProperty (SourceIDs::uuid).toString(), lfo = juce::Uuid().toString();
+            f.send (ACTION_ADD_OR_UPDATE_MODULATOR, { firstUUID, lfo, MODULATOR_TYPE_LFO, "pan", "0", "0.5" });
+            const auto rate = ModulationTargets::makeModulatorTarget (lfo, ModulationTargets::Setting::lfoRate);
+            strip.parameterEdited (firstUUID, rate);
+            expectEquals (numMacroMappings (first, 1), 3);
+            bool found = false;
+            for (const auto& mapping : strip.getMacroMappings (1))
+                found = found || (mapping.parameterName == rate && mapping.soundIndex == 0);
+            expect (found, "Mapped to the LFO's rate");
+            f.send (ACTION_SET_MACRO_VALUE, { "2", "1.0" });
+            expectWithinAbsoluteError ((float) ModulationTargets::findModulator (first, lfo).getProperty (SourceIDs::lfoRate), SourceHelpers::maxLfoRate, 0.001f,
+                                       "The macro sets the LFO's rate");
         }
 
         beginTest ("MPE settings are applied and persisted");

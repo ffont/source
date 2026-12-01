@@ -91,7 +91,8 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
   aftertouch, channel pressure or MPE pressure; velocity is also the MPE strike. Velocity and
   pressure only act through modulators (old `mod2*`/`vel2*` parameters, "aftertouch" modulators and MPE mappings are
   converted or dropped when presets load, see `convertLegacyModulationParameters`). Modulators and MIDI CC mappings
-  have a limit of 16 each per sound and target the `midiCCenabled` parameters. Voices of sounds with modulators
+  have a limit of 16 each per sound and target the float `midiCCenabled` parameters or settings of the sound's
+  other modulators (`ModulationTargets.h`: `modulator:<uuid>:<setting>`; chains use the previous chunk's outputs). Voices of sounds with modulators
   render in 32-sample chunks. Muted sounds keep playing silently.
 - **Tempo**: synced LFOs/steps and FX rates use `SourceSamplerSynthesiser::getCurrentBpm()` (and `SourceFxChain::setTempo`),
   set every block by the processor.
