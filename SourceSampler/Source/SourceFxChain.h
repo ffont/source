@@ -91,9 +91,9 @@ namespace SourceFx
             { "fxDelayMix",               "Delay",      "Mix",           0.0f,    1.0f,    0.35f,  0.01f,  "",   false, 0.0f },
             { "fxDelayPingPong",          "Delay",      "Ping-pong",     0.0f,    1.0f,    0.0f,   1.0f,   "",   true,  0.0f },
 
-            // The other reverb parameters are set with /set_reverb_parameters. On by default (presets from before
-            // this switch existed expect the reverb to be on; its wet level is 0 by default anyway).
-            { "fxReverbEnabled",          "Reverb",     "On",            0.0f,    1.0f,    1.0f,   1.0f,   "",   true,  0.0f },
+            // The other reverb parameters are set with /set_reverb_parameters. Off by default (presets from before this
+            // switch existed get it on if they used the reverb, see SourceSampler::loadPresetFromStateInformation).
+            { "fxReverbEnabled",          "Reverb",     "On",            0.0f,    1.0f,    0.0f,   1.0f,   "",   true,  0.0f },
 
             { "fxCompressorEnabled",      "Compressor", "On",            0.0f,    1.0f,    0.0f,   1.0f,   "",   true,  0.0f },
             { "fxCompressorThreshold",    "Compressor", "Threshold",   -60.0f,    0.0f,  -18.0f,   0.1f,   "dB", false, 0.0f },

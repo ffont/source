@@ -144,6 +144,7 @@
 #define ACTION_REPLACE_SOUND_WITH_SIMILAR "/replace_sound_with_similar"  // Replaces the audio with a random one of 10 similar Freesound sounds
 #define ACTION_REMOVE_SOUND "/remove_sound"
 #define ACTION_RETRY_SOUND_DOWNLOADS "/retry_sound_downloads"
+#define ACTION_DOWNLOAD_ORIGINAL_QUALITY "/download_original_quality"
 #define ACTION_SET_SOUND_PARAMETER_FLOAT "/set_sound_parameter"
 #define ACTION_SET_SOUND_PARAMETER_INT "/set_sound_parameter_int"
 #define ACTION_SET_SOUND_SLICES "/set_slices"  // soundUUID;slices (comma-separated times in seconds): the sound's manual slices
@@ -346,6 +347,7 @@ DECLARE_ID (soundId)
 DECLARE_ID (previewURL)
 DECLARE_ID (soundFromFreesound)
 DECLARE_ID (usesPreview)
+DECLARE_ID (forceOriginalQuality)  // Sample: download the original file even if the preference is to use previews
 DECLARE_ID (willBeDeleted)
 DECLARE_ID (currentPresetIndex)
 DECLARE_ID (latestLoadedPresetIndex)

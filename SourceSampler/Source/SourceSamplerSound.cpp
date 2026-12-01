@@ -1187,6 +1187,25 @@ void SourceSound::retryFailedDownloads()
     startLoading();
 }
 
+int SourceSound::downloadOriginalQualityFiles()
+{
+    const auto context = getGlobalContext();
+    if (context.freesoundOauthAccessToken.isEmpty())
+        return 0;
+    int numSamples = 0;
+    for (int i=0; i<state.getNumChildren(); i++){
+        auto child = state.getChild(i);
+        if (child.hasType(SourceIDs::SOUND_SAMPLE) && (bool)child.getProperty(SourceIDs::soundFromFreesound, false)
+            && (bool)child.getProperty(SourceIDs::usesPreview, false) && isSupportedAudioFileFormat(child.getProperty(SourceIDs::format, ""))){
+            child.setProperty(SourceIDs::forceOriginalQuality, true, nullptr);
+            numSamples += 1;
+        }
+    }
+    if (numSamples > 0)
+        startLoading();
+    return numSamples;
+}
+
 void SourceSound::startLoading()
 {
     // Loading happens in a background thread which works on a copy of the state (ValueTree objects are not thread safe).
@@ -1438,6 +1457,10 @@ bool SourceSound::shouldUseOriginalQualityFile(juce::ValueTree sourceSamplerSoun
     // - the preference which indiates that original files are wanted (and the file smaller than the max size for original files)
     // - the sound sample to have the "format" metadata, othewise we don't know the file format and can't download (this can be checked with isSupportedAudioFileFormat)
     if (context.freesoundOauthAccessToken != ""){
+        if ((bool)sourceSamplerSoundState.getProperty(SourceIDs::forceOriginalQuality, false)){
+            // Asked for this sound (/download_original_quality), whatever the preference
+            return isSupportedAudioFileFormat(sourceSamplerSoundState.getProperty(SourceIDs::format, ""));
+        }
         if (context.useOriginalFilesPreference == USE_ORIGINAL_FILES_ALWAYS){
             return isSupportedAudioFileFormat(sourceSamplerSoundState.getProperty(SourceIDs::format, ""));
         } else if (context.useOriginalFilesPreference == USE_ORIGINAL_FILES_ONLY_SHORT){

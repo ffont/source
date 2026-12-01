@@ -116,30 +116,47 @@ namespace CCLicenseIcons
 }
 
 
-/** A label for details like "by user | 2.5s | CC BY 4.0 | preview quality": when one of the parts is a license (set
-    with setDetails), the icons of the license are drawn instead of its name (the name is the tooltip). */
+/** A label for details like "by user | #1234 | 2.5s | 1.2 MB | CC BY 4.0 | preview quality": when one of the parts is a
+    license (set with setDetails), the icons of the license are drawn instead of its name (the name is the tooltip).
+    One part can be a link (setLink, e.g. the Freesound ID, which opens the sound's page), and a trailing text can have
+    its own colour (e.g. a status). Clicks outside the link go to the parent component. */
 class DetailsLabel : public juce::Label
 {
 public:
     /** The parts, joined with the separator; licenseIndex is the part that has the license's name (-1 for none). */
     void setDetails (const juce::StringArray& newParts, const juce::String& newSeparator, int newLicenseIndex, const juce::String& newLicenseURL,
-                     const juce::String& suffix = {})
+                     const juce::String& suffix = {}, std::optional<juce::Colour> suffixColour = {})
     {
+        if (newParts == parts && newSeparator == separator && newLicenseIndex == licenseIndex && newLicenseURL == licenseURL
+            && suffix == trailingText && suffixColour == trailingColour && getText() == fullText)
+            return;
         parts = newParts;
         separator = newSeparator;
         licenseIndex = newLicenseIndex;
         licenseURL = newLicenseURL;
         trailingText = suffix;
+        trailingColour = suffixColour;
         fullText = parts.joinIntoString (separator) + suffix;
         setText (fullText, juce::dontSendNotification);  // Also for accessibility (and the text when setText is used later)
         setTooltip (juce::isPositiveAndBelow (licenseIndex, parts.size()) ? "License: " + parts[licenseIndex] : juce::String());
         repaint();
     }
 
+    /** The part that is a link (-1 for none), opened in the browser when it is clicked. */
+    void setLink (int partIndex, const juce::URL& url)
+    {
+        if (partIndex == linkIndex && url.toString (true) == linkURL.toString (true))
+            return;
+        linkIndex = partIndex;
+        linkURL = url;
+        repaint();
+    }
+
     void paint (juce::Graphics& g) override
     {
+        linkBounds = {};
         // Plain text when it was set with setText
-        if (getText() != fullText || licenseIndex < 0 || licenseIndex >= parts.size() || SourceHelpers::getLicenseIconCodes (licenseURL).isEmpty())
+        if (getText() != fullText)
         {
             juce::Label::paint (g);
             return;
@@ -147,28 +164,94 @@ public:
         const auto font = getFont();
         const auto colour = findColour (juce::Label::textColourId);
         const float iconSize = font.getHeight() * 1.05f;
-        const float iconsWidth = CCLicenseIcons::getIconsWidth (licenseURL, iconSize);
         auto area = getLocalBounds().toFloat().withTrimmedLeft ((float) getBorderSize().getLeft());
         auto textWidth = [&font] (const juce::String& text) { return juce::GlyphArrangement::getStringWidth (font, text); };
+        auto drawText = [&] (const juce::String& text, juce::Colour textColour) -> juce::Rectangle<float>
+        {
+            const float width = juce::jmin (textWidth (text), area.getWidth());
+            const auto bounds = area.removeFromLeft (width);
+            g.setColour (textColour);
+            g.setFont (font);
+            g.drawText (text, bounds, juce::Justification::centredLeft, true);
+            return bounds;
+        };
+        for (int i = 0; i < parts.size() && area.getWidth() > 0.0f; ++i)
+        {
+            if (i > 0)
+                drawText (separator, colour);
+            const bool isLicense = i == licenseIndex && ! SourceHelpers::getLicenseIconCodes (licenseURL).isEmpty();
+            if (isLicense)
+            {
+                // The icons instead of the license's name
+                const float iconsWidth = CCLicenseIcons::getIconsWidth (licenseURL, iconSize);
+                if (area.getWidth() <= iconsWidth)
+                    return;
+                CCLicenseIcons::drawIcons (g, licenseURL, area, iconSize, colour);
+                area.removeFromLeft (iconsWidth);
+            }
+            else if (i == linkIndex)
+            {
+                const auto linkColour = colour.interpolatedWith (juce::Colour (0xff6ab0ff), 0.6f);
+                const auto bounds = drawText (parts[i], linkColour);
+                g.setColour (linkColour.withAlpha (0.6f));
+                g.fillRect (bounds.getX(), bounds.getCentreY() + font.getHeight() * 0.5f, bounds.getWidth(), 1.0f);
+                linkBounds = bounds;
+            }
+            else
+            {
+                drawText (parts[i], colour);
+            }
+        }
+        if (trailingText.isNotEmpty() && area.getWidth() > 0.0f)
+            drawText (trailingText, trailingColour.value_or (colour));
+    }
 
-        g.setFont (font);
-        g.setColour (colour);
-        const auto before = parts.joinIntoString (separator, 0, licenseIndex) + (licenseIndex > 0 ? separator : juce::String());
-        const float beforeWidth = textWidth (before);
-        g.drawText (before, area.removeFromLeft (juce::jmin (beforeWidth, area.getWidth())), juce::Justification::centredLeft, true);
-        if (area.getWidth() <= iconsWidth)
-            return;
-        // The icons instead of the license's name, then the rest
-        CCLicenseIcons::drawIcons (g, licenseURL, area, iconSize, colour);
-        area.removeFromLeft (iconsWidth);
-        g.setColour (colour);
-        g.setFont (font);  // The icons change the font
-        const auto rest = (licenseIndex + 1 < parts.size() ? separator + parts.joinIntoString (separator, licenseIndex + 1) : juce::String()) + trailingText;
-        g.drawText (rest, area, juce::Justification::centredLeft, true);
+    /** The width of what is drawn (with the license icons), e.g. to place something after it. */
+    float getContentWidth() const
+    {
+        if (getText() != fullText)
+            return juce::GlyphArrangement::getStringWidth (getFont(), getText()) + (float) getBorderSize().getLeft();
+        const auto font = getFont();
+        float width = (float) getBorderSize().getLeft();
+        for (int i = 0; i < parts.size(); ++i)
+        {
+            if (i > 0)
+                width += juce::GlyphArrangement::getStringWidth (font, separator);
+            if (i == licenseIndex && ! SourceHelpers::getLicenseIconCodes (licenseURL).isEmpty())
+                width += CCLicenseIcons::getIconsWidth (licenseURL, font.getHeight() * 1.05f);
+            else
+                width += juce::GlyphArrangement::getStringWidth (font, parts[i]);
+        }
+        return width + juce::GlyphArrangement::getStringWidth (font, trailingText);
+    }
+
+    void mouseMove (const juce::MouseEvent& e) override
+    {
+        setMouseCursor (isOnLink (e) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! isOnLink (e))
+            if (auto* parent = getParentComponent())
+                parent->mouseDown (e.getEventRelativeTo (parent));
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (isOnLink (e) && e.mouseWasClicked())
+            linkURL.launchInDefaultBrowser();
+        else if (auto* parent = getParentComponent())
+            parent->mouseUp (e.getEventRelativeTo (parent));
     }
 
 private:
+    bool isOnLink (const juce::MouseEvent& e) const { return linkIndex >= 0 && linkBounds.expanded (2.0f, 3.0f).contains (e.position); }
+
     juce::StringArray parts;
     juce::String separator, licenseURL, trailingText, fullText;
-    int licenseIndex = -1;
+    std::optional<juce::Colour> trailingColour;
+    int licenseIndex = -1, linkIndex = -1;
+    juce::URL linkURL;
+    juce::Rectangle<float> linkBounds;
 };

@@ -676,6 +676,39 @@ public:
             expectEquals (second.getProperty (SourceIDs::slices).toString(), juce::String(), "No onsets, no slices");
         }
 
+        beginTest ("Reverb is off in new presets; presets from before its switch keep it on if they used it");
+        {
+            Fixture f;
+            const auto reverbEnabled = SourceFx::getParamInfo (SourceFx::Param::reverbEnabled).getIdentifier();
+            f.send (ACTION_LOAD_PRESET, { "41" });  // Non-existing: a new preset
+            expectEquals ((float) f.preset().getProperty (reverbEnabled), 0.0f, "New preset");
+            for (const auto& [index, wet, expected] : { std::make_tuple (42, "0.3", 1.0f), std::make_tuple (43, "0.0", 0.0f) })
+            {
+                const juce::String preset = "<PRESET name=\"old\" reverbWetLevel=\"" + juce::String (wet) + "\"/>";
+                expect (f.sampler.presetFilesLocation.getChildFile (juce::String (index) + ".xml").replaceWithText (preset));
+                f.send (ACTION_LOAD_PRESET, { juce::String (index) });
+                expectEquals ((float) f.preset().getProperty (reverbEnabled), expected, "Old preset with wet level " + juce::String (wet));
+            }
+        }
+
+        beginTest ("Original quality can be asked for a sound whatever the preference (logged in, known format)");
+        {
+            juce::ValueTree sample (SourceIDs::SOUND_SAMPLE);
+            sample.setProperty (SourceIDs::format, "wav", nullptr);
+            GlobalContextStruct context;
+            context.useOriginalFilesPreference = USE_ORIGINAL_FILES_NEVER;
+            expect (! SourceSound::shouldUseOriginalQualityFile (sample, context), "Not logged in");
+            context.freesoundOauthAccessToken = "token";
+            expect (! SourceSound::shouldUseOriginalQualityFile (sample, context), "Preference: never");
+            sample.setProperty (SourceIDs::forceOriginalQuality, true, nullptr);
+            expect (SourceSound::shouldUseOriginalQualityFile (sample, context), "Asked for this sound");
+            sample.setProperty (SourceIDs::format, "", nullptr);
+            expect (! SourceSound::shouldUseOriginalQualityFile (sample, context), "Unknown format");
+            context.freesoundOauthAccessToken = "";
+            sample.setProperty (SourceIDs::format, "wav", nullptr);
+            expect (! SourceSound::shouldUseOriginalQualityFile (sample, context), "Logged out");
+        }
+
         beginTest ("Program changes load presets");
         {
             Fixture f;

@@ -1638,6 +1638,8 @@ SoundEditorComponent::SoundEditorComponent (SourceSampler& s, SourceActionSender
     similarButton.setTooltip ("Replace the sound with a similar one from Freesound (keeping its settings)");
     similarButton.onClick = [this] { if (soundUUID.isNotEmpty()) actions.send (ACTION_REPLACE_SOUND_WITH_SIMILAR, { soundUUID }); };
     addAndMakeVisible (similarButton);
+    originalQualityButton.onClick = [this] { if (soundUUID.isNotEmpty()) actions.send (ACTION_DOWNLOAD_ORIGINAL_QUALITY, { soundUUID }); };
+    addChildComponent (originalQualityButton);
 
     // Manual slices: markers in the waveform
     addSliceButton.setTooltip ("Add a slice marker (in the largest slice in view); drag its handle to move it, double-click the handle to remove it");
@@ -1814,6 +1816,8 @@ void SoundEditorComponent::updateFromState()
     rootNoteSlider.setVisible (! allSounds);
     rootNoteLabel.setVisible (! allSounds);
     similarButton.setVisible (! allSounds);
+    if (allSounds)
+        originalQualityButton.setVisible (false);
     modulators.setVisible (! allSounds);
     // Start/end and loop positions are edited with the waveform's handles when one sound is shown (sliders for all sounds)
     bool layoutChanged = false;
@@ -1880,21 +1884,20 @@ void SoundEditorComponent::updateFromState()
     juce::ValueTree firstSample = soundState.getChildWithName (SourceIDs::SOUND_SAMPLE);
     // The number of the sound, as in the list of sounds and the keyboard
     titleLabel.setText (juce::String (soundIndex + 1) + ". " + firstSample.getProperty (SourceIDs::name, "(no name)").toString(), juce::dontSendNotification);
-    juce::StringArray details;
-    if (firstSample.getProperty (SourceIDs::username).toString().isNotEmpty())
-        details.add ("by " + firstSample.getProperty (SourceIDs::username).toString());
-    if ((int) firstSample.getProperty (SourceIDs::soundId, -1) > -1)
-        details.add ("Freesound #" + firstSample.getProperty (SourceIDs::soundId).toString());
-    const float duration = firstSample.getProperty (SourceIDs::duration, -1.0f);
-    if (duration > 0.0f)
-        details.add (juce::String (duration, 2) + "s");
-    const auto license = firstSample.getProperty (SourceIDs::license).toString();
-    const int licenseIndex = license.isNotEmpty() ? details.size() : -1;
-    if (license.isNotEmpty())
-        details.add (getShortLicenseName (license));
-    if ((bool) firstSample.getProperty (SourceIDs::usesPreview, false))
-        details.add ("preview quality");
-    detailsLabel.setDetails (details, "  |  ", licenseIndex, license);  // With the Creative Commons icons of the license
+    // The same details as in the list of sounds, and "preview quality" (with the Creative Commons icons of the license;
+    // the Freesound ID opens the sound's page)
+    const auto details = SoundDetails::fromState (soundState, true);
+    detailsLabel.setDetails (details.parts, "  |  ", details.licenseIndex, details.license);
+    detailsLabel.setLink (details.linkIndex, details.link);
+    // Sounds in preview quality can be downloaded again in original quality (logged in Freesound)
+    const bool downloadingOriginal = (bool) firstSample.getProperty (SourceIDs::forceOriginalQuality, false)
+                                     && ! (bool) soundState.getProperty (SourceIDs::allSoundsLoaded, false);
+    const bool canDownloadOriginal = details.usesPreview && details.fromFreesound && sampler.isLoggedInToFreesound() && ! downloadingOriginal;
+    if (originalQualityButton.isVisible() != canDownloadOriginal)
+        originalQualityButton.setVisible (canDownloadOriginal);
+    if (canDownloadOriginal)
+        originalQualityButton.setBounds (juce::Rectangle<int> (18, 18).withPosition (detailsLabel.getX() + (int) detailsLabel.getContentWidth() + 6,
+                                                                                     detailsLabel.getBounds().getCentreY() - 9));
 
     // Parameter values
     for (auto* control : parameterControls)

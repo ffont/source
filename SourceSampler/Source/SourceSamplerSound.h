@@ -310,6 +310,9 @@ public:
     void startLoading();
     /** Downloads again the files whose download failed, and loads the sound again (message thread). */
     void retryFailedDownloads();
+    /** Downloads the original quality files of the samples that use previews (needs a Freesound login and a known
+        format); the sound is reloaded with them. Returns the number of samples that will be downloaded. */
+    int downloadOriginalQualityFiles();
     
     static bool isSupportedAudioFileFormat(const juce::String& extension);
     static bool fileLocationIsSupportedAudioFileFormat(juce::File location);

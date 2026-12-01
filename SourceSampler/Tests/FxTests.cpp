@@ -285,6 +285,7 @@ public:
             reverb.wetLevel = 1.0f;
             reverb.dryLevel = 0.0f;
             fx->setReverbParameters (reverb);
+            fx->setParameter (Param::reverbEnabled, 1.0f);  // Off by default
             auto wet = sine (440.0f, 0.5f, 4800);
             process (*fx, wet);
             expectLessThan (std::abs (wet.getSample (0, 4000) - 0.5f * std::sin (juce::MathConstants<float>::twoPi * 440.0f * 4000.0f / (float) sampleRate)), 0.9f);

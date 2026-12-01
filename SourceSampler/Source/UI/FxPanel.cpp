@@ -354,7 +354,7 @@ void FxPanel::updateFromState (const juce::ValueTree& presetState)
             control->toggle.setAlpha (alpha);
         }
     }
-    const bool reverbEnabled = (float) presetState.getProperty (SourceFx::getParamInfo (SourceFx::Param::reverbEnabled).getIdentifier(), 1.0f) >= 0.5f;
+    const bool reverbEnabled = (float) presetState.getProperty (SourceFx::getParamInfo (SourceFx::Param::reverbEnabled).getIdentifier(), 0.0f) >= 0.5f;
     reverbEnabledToggle.setToggleState (reverbEnabled, juce::dontSendNotification);
     for (auto& control : reverbControls)
     {

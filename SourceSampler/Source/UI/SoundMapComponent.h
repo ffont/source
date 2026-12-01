@@ -6,9 +6,9 @@
     Map of Freesound search results: each sound is a circle placed with its
     t-SNE position (similar sounds are close) and coloured with its
     tristimulus. The map can be moved, zoomed and rotated:
-      - mouse: drag to move, wheel to zoom, Alt+drag (or right-drag) to rotate
+      - mouse: drag to move, wheel to zoom, right-drag to rotate, Alt+drag to select the sounds in a rectangle
       - trackpad: two-finger scroll to move, pinch to zoom
-      - touch: one finger moves, two fingers move, zoom and rotate together
+      - touch: one finger listens (long press, then drag: selection rectangle), two fingers move, zoom and rotate
     Tapping/clicking a sound selects it (and plays it, see onSoundClicked).
 
   ==============================================================================
@@ -51,6 +51,8 @@ public:
     std::function<void (int index)> onSoundClicked;
     /** Shift+click or long press on a sound: add it to (or remove it from) the multiple selection. */
     std::function<void (int index)> onSoundToggled;
+    /** Alt+drag (touch: long press, then drag): the sounds in the rectangle, to add to the multiple selection. */
+    std::function<void (const std::set<int>& indices)> onSoundsSelectedInRectangle;
     /** Called when a sound should be auditioned: hovering it with Cmd pressed (desktop) or dragging a finger over it
         (touch screens, where the map is moved with two fingers). */
     std::function<void (int index)> onSoundAuditioned;
@@ -78,6 +80,7 @@ private:
     float getDotRadius() const;  // Radius of the circles on screen, depends on the zoom
     void applyGesture (juce::Point<float> fromCentre, juce::Point<float> toCentre, float scale, float rotation);
     juce::Point<float> getWorldPosition (int index) const;  // Map position (animated)
+    juce::Point<float> getDrawnPosition (int index) const;  // Screen position with the slow drift of the circles
     void timerCallback() override;
 
     std::shared_ptr<const std::vector<FreesoundSearchResult>> results;
@@ -97,6 +100,8 @@ private:
     float totalMovement = 0.0f;
     bool gestureHadMultiplePointers = false;
     int lastAuditionedIndex = -1;
+    std::optional<juce::Rectangle<float>> selectionRectangle;
+    juce::Point<float> selectionStart;
     void audition (juce::Point<float> position, bool isTouch);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoundMapComponent)

@@ -112,11 +112,26 @@ public:
             map.resetView();
         }
 
-        beginTest ("Alt+drag rotates the map around its centre");
+        beginTest ("Alt+drag selects the sounds in a rectangle");
+        {
+            std::set<int> selected;
+            map.onSoundsSelectedInRectangle = [&selected] (const std::set<int>& indices) { selected = indices; };
+            const auto alt = juce::ModifierKeys (juce::ModifierKeys::altModifier);
+            const auto p1 = map.getScreenPosition (1);
+            const auto viewBefore = map.getScreenPosition (0);
+            map.mouseDown (makeMouseEvent (map, p1 - juce::Point<float> (10.0f, 10.0f), alt));
+            map.mouseDrag (makeMouseEvent (map, p1 + juce::Point<float> (10.0f, 10.0f), alt));
+            map.mouseUp (makeMouseEvent (map, p1 + juce::Point<float> (10.0f, 10.0f), alt));
+            expect (selected == std::set<int> { 1 }, "Only the sound in the rectangle");
+            expect (map.getScreenPosition (0) == viewBefore, "The map didn't move");
+            map.onSoundsSelectedInRectangle = nullptr;
+        }
+
+        beginTest ("Right-drag rotates the map around its centre");
         {
             const auto centre = map.getLocalBounds().getCentre().toFloat();
             const float distance01 = map.getScreenPosition (0).getDistanceFrom (map.getScreenPosition (1));
-            const auto alt = juce::ModifierKeys (juce::ModifierKeys::altModifier);
+            const auto alt = juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier);
             map.mouseDown (makeMouseEvent (map, centre + juce::Point<float> (100.0f, 0.0f), alt));
             map.mouseDrag (makeMouseEvent (map, centre + juce::Point<float> (0.0f, 100.0f), alt));  // A quarter turn
             map.mouseUp (makeMouseEvent (map, centre + juce::Point<float> (0.0f, 100.0f), alt));

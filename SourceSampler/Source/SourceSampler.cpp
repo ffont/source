@@ -145,7 +145,10 @@ void SourceSampler::bindState()
     reverbFreezeMode.referTo(preset, SourceIDs::reverbFreezeMode, nullptr, SourceDefaults::reverbFreezeMode);
     
     // Effects (presets without them get the defaults, with all effects off). Changes to these properties are passed
-    // to the effects chain in valueTreePropertyChanged.
+    // to the effects chain in valueTreePropertyChanged. Presets from before the reverb had an on/off switch keep it on
+    // if they used it (wet level above 0).
+    if (! preset.hasProperty(SourceFx::getParamInfo(SourceFx::Param::reverbEnabled).getIdentifier()))
+        preset.setProperty(SourceFx::getParamInfo(SourceFx::Param::reverbEnabled).getIdentifier(), (float) preset.getProperty(SourceIDs::reverbWetLevel, 0.0f) > 0.0f ? 1.0f : 0.0f, nullptr);
     for (size_t i = 0; i < SourceFx::getParamInfos().size(); ++i){
         const auto& info = SourceFx::getParamInfos()[i];
         SourceHelpers::addPropertyWithDefaultValueIfNotExisting(preset, info.getIdentifier(), info.defaultValue);
@@ -1233,6 +1236,10 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
     else if (actionName == ACTION_RETRY_SOUND_DOWNLOADS){
         if (auto* sound = getSoundWithUUID(parameters[0]))
             sound->retryFailedDownloads();
+    }
+    else if (actionName == ACTION_DOWNLOAD_ORIGINAL_QUALITY){
+        if (auto* sound = getSoundWithUUID(parameters[0]))
+            sound->downloadOriginalQualityFiles();
     }
     else if (actionName == ACTION_SET_SOUND_PARAMETER_FLOAT){
         juce::String soundUUID = parameters[0];  // "" means all sounds

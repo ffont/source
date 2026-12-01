@@ -61,6 +61,10 @@ public:
 
     enum Column { colourColumn = 1, nameColumn, userColumn, durationColumn, licenseColumn, formatColumn, sizeColumn, addColumn };
 
+    /** After replacing the sounds of the preset: the UUID of the replaced sound, or empty if all were replaced (the
+        editor shows the sound, or "All sounds", in the main tab). */
+    std::function<void (const juce::String& soundUUID)> onSoundsReplaced;
+
 private:
     class AddButtonCell;
 
@@ -129,7 +133,6 @@ private:
     // Multiple selection
     juce::TextButton addSelectionButton { "Add to preset" }, replacePresetButton { "Replace preset sounds" }, clearSelectionButton { "Clear selection" };
     juce::TextButton randomSelectButton { "Randomly select" };
-    juce::TextButton mapClearSelectionButton { "Clear selection" };  // Below "Randomly select", while sounds are selected
     TouchSafeSlider randomCountSlider;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SearchPanel)

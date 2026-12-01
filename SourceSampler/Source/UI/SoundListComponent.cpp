@@ -34,10 +34,6 @@ SoundListItem SoundListItem::fromState (const juce::ValueTree& soundState)
     item.findingSimilar = soundState.getProperty (SourceIDs::findingSimilar, false);
     item.muted = soundState.getProperty (SourceIDs::muted, false);
 
-    // Files are relative to the data location (stored in the root of the state)
-    const juce::File dataLocation (soundState.getRoot().getProperty (SourceIDs::sourceDataLocation).toString());
-    bool sizeKnown = true;
-    juce::int64 sizeSum = 0;
     float progressSum = 0.0f;
     for (const auto& child : soundState)
     {
@@ -52,17 +48,6 @@ SoundListItem SoundListItem::fromState (const juce::ValueTree& soundState)
             item.rootNote = child.getProperty (SourceIDs::midiRootNote, -1);
             item.fromFreesound = (bool) child.getProperty (SourceIDs::soundFromFreesound, false) && item.soundId > 0;
         }
-        // Size of what is downloaded: the file in disk if available, otherwise the original file size when the
-        // original file will be downloaded (the size of previews is not known until they are downloaded)
-        const auto filePath = child.getProperty (SourceIDs::filePath).toString();
-        const auto file = (filePath.isNotEmpty() && dataLocation != juce::File()) ? dataLocation.getChildFile (filePath) : juce::File();
-        if ((bool) child.getProperty (SourceIDs::downloadCompleted, false) && file.existsAsFile())
-            sizeSum += file.getSize();
-        else if (! (bool) child.getProperty (SourceIDs::usesPreview, true) && (int) child.getProperty (SourceIDs::filesize, -1) > 0)
-            sizeSum += (int) child.getProperty (SourceIDs::filesize);
-        else
-            sizeKnown = false;
-
         if ((bool) child.getProperty (SourceIDs::localFileMissing, false))
         {
             item.numMissingLocalFiles += 1;
@@ -81,7 +66,8 @@ SoundListItem SoundListItem::fromState (const juce::ValueTree& soundState)
     }
     item.downloadProgress = item.numSamples > 0 ? progressSum / (float) item.numSamples : 0.0f;
     item.downloaded = item.numSamples > 0 && item.downloadProgress >= 100.0f;
-    item.downloadSizeBytes = (sizeKnown && item.numSamples > 0) ? sizeSum : -1;
+    item.downloadSizeBytes = SoundDetails::getDownloadSizeBytes (soundState);
+    item.details = SoundDetails::fromState (soundState, false);
     if (item.numSamples > 1)
         item.name << " (+" << (item.numSamples - 1) << " samples)";
 
@@ -100,6 +86,11 @@ public:
     {
         for (auto* b : { &playStopButton, &mappingButton, &muteButton, &removeButton })
             addAndMakeVisible (b);
+        // Details (the Freesound ID opens the sound's page; other clicks select the row)
+        detailsLabel.setFont (juce::Font (juce::FontOptions (11.0f)));
+        detailsLabel.setColour (juce::Label::textColourId, SourceColours::dimText);
+        detailsLabel.setBorderSize ({});
+        addAndMakeVisible (detailsLabel);
         mappingButton.setTooltip ("Edit the notes of this sound: click or tap keys of the keyboard to add or remove them (click again to finish)");
         mappingButton.onClick = [this] { owner.setEditingMapping (owner.editingMappingUUID == item.uuid ? juce::String() : item.uuid); };
         muteButton.onClick = [this] { owner.actions.send (ACTION_SET_SOUND_MUTED, { item.uuid, item.muted ? "0" : "1" }); };
@@ -138,6 +129,11 @@ public:
         auto it = owner.activeVoices.find (item.uuid);
         numActiveVoices = it != owner.activeVoices.end() ? it->second : 0;
         playStopButton.setIcon (numActiveVoices > 0 ? IconButton::Icon::stop : IconButton::Icon::play);
+        // While the sound plays, the stop button has the colour of the sound
+        playStopButton.setBackgroundColour (numActiveVoices > 0 ? std::optional<juce::Colour> (SourceColours::voiceColour (row - 1).darker (0.1f)) : std::nullopt);
+        detailsLabel.setVisible (! isAllSoundsRow);
+        if (! isAllSoundsRow)
+            updateDetails();
         playStopButton.setTooltip (numActiveVoices > 0 ? "Stop" : "Play");
         repaint();
     }
@@ -192,15 +188,12 @@ public:
         g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
         g.drawText (juce::String (row) + ". " + (item.name.isNotEmpty() ? item.name : "(no name)"), topLine, juce::Justification::centredLeft, true);
 
-        g.setFont (juce::Font (juce::FontOptions (11.0f)));
-        g.setColour (SourceColours::dimText);
-        // Details: "by <user> - <notes> - <size>", followed by the download/loading status in parentheses
-        juce::StringArray detailParts;
-        if (item.username.isNotEmpty())
-            detailParts.add ("by " + item.username);
-        detailParts.add (item.notesDescription);
-        if (item.downloadSizeBytes >= 0)
-            detailParts.add (juce::String ((double) item.downloadSizeBytes / (1024.0 * 1024.0), 2) + " MB");
+    }
+
+    void updateDetails()
+    {
+        // The details of the sound (as in the sound panel), followed by the download/loading status in parentheses
+
         juce::String status;
         auto statusColour = SourceColours::dimText;
         if (item.findingSimilar)
@@ -227,20 +220,19 @@ public:
             status = item.downloadProgress >= 100.0f ? juce::String ("(loading...)")
                                                      : "(downloading " + juce::String (juce::roundToInt (item.downloadProgress)) + "%)";
         }
-        const juce::Font detailsFont (juce::FontOptions (11.0f));
-        juce::AttributedString details;
-        details.setWordWrap (juce::AttributedString::none);
-        details.setJustification (juce::Justification::centredLeft);
-        details.append (detailParts.joinIntoString (" - "), detailsFont, SourceColours::dimText);
-        if (status.isNotEmpty())
-            details.append ("  " + status, detailsFont, statusColour);
-        juce::Graphics::ScopedSaveState clip (g);
-        g.reduceClipRegion (content);
-        details.draw (g, content.toFloat());
+        detailsLabel.setDetails (item.details.parts, " | ", item.details.licenseIndex, item.details.license,
+                                 status.isNotEmpty() ? "  " + status : juce::String(), statusColour);
+        detailsLabel.setLink (item.details.linkIndex, item.details.link);
     }
 
     void resized() override
     {
+        // Details: the bottom half of the text area (as in paint)
+        auto content = getLocalBounds().reduced (8, 4);
+        content.removeFromRight ((retryButton.isVisible() ? 5 : 4) * 26 + 4);
+        content.removeFromLeft (6);
+        detailsLabel.setBounds (content.withTrimmedTop (content.getHeight() / 2));
+
         auto b = getLocalBounds().reduced (6, 0);
         auto buttons = b.removeFromRight (5 * 26).withSizeKeepingCentre (5 * 26, 22);
         if (retryButton.isVisible())
@@ -273,6 +265,7 @@ private:
     IconButton playStopButton { "Play", IconButton::Icon::play };
     IconButton mappingButton { "Edit notes", IconButton::Icon::piano };
     IconButton removeButton { "Remove", IconButton::Icon::trash };
+    DetailsLabel detailsLabel;
 };
 
 

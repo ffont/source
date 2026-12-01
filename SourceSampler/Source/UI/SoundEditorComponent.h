@@ -15,6 +15,7 @@
 #include <JuceHeader.h>
 #include "SourceLookAndFeel.h"
 #include "CCLicenseIcons.h"
+#include "SoundDetails.h"
 #include "SoundGraphs.h"
 #include "SourceParameters.h"
 #include <deque>
@@ -388,6 +389,7 @@ private:
     WaveformComponent waveform;
     TouchSafeSlider rootNoteSlider;
     IconButton similarButton { "Replace with a similar sound", IconButton::Icon::similar };
+    IconButton originalQualityButton { "Download the sound again in original quality", IconButton::Icon::retry };
     juce::TextButton addSliceButton { "Add slice" }, slicesFromOnsetsButton { "Get slices from waveform" };
     std::vector<float> manualSliceTimes;  // Current manual slices (seconds)
     void sendManualSlices (const std::vector<float>& times);

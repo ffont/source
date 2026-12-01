@@ -379,6 +379,13 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
 
     // Sounds
     soundList.onSelectionChanged = [this] (const juce::String& uuid) { soundEditor.setSound (uuid); };
+    // Replacing sounds from the Search tab shows the replaced sound (or "All sounds") in the main tab
+    searchPanel.onSoundsReplaced = [this] (const juce::String& uuid)
+    {
+        showTab (Tab::general);
+        soundList.selectSound (uuid);
+        soundEditor.setSound (soundList.getSelectedSoundUUID());
+    };
     content.addAndMakeVisible (soundList);
     content.addAndMakeVisible (soundEditor);
 

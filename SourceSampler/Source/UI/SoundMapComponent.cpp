@@ -133,6 +133,16 @@ juce::Point<float> SoundMapComponent::getScreenPosition (int index) const
     return getWorldPosition (index).transformedBy (viewTransform);
 }
 
+juce::Point<float> SoundMapComponent::getDrawnPosition (int index) const
+{
+    // Each sound drifts slowly around its position (a small orbit of its own, relative to the size of the circles).
+    // Only for drawing: clicks and selections use the exact positions (the drift is smaller than the click radius).
+    const double time = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+    const float drift = getDotRadius() * 0.45f;
+    return getScreenPosition (index) + juce::Point<float> ((float) std::sin (time * 0.43 + (double) index * 1.71) * drift,
+                                                           (float) std::cos (time * 0.31 + (double) index * 2.39) * drift);
+}
+
 int SoundMapComponent::getSoundAt (juce::Point<float> position, float radius) const
 {
     if (results == nullptr)
@@ -197,14 +207,19 @@ void SoundMapComponent::paint (juce::Graphics& g)
             const auto& r = (*results)[(size_t) i];
             if (! r.hasPosition)
                 continue;
-            const auto p = getScreenPosition (i);
+            const auto p = getDrawnPosition (i);
             if (! bounds.expanded (radius * 2.0f).contains (p))
                 continue;
-            const float dotRadius = radius * (1.0f + 0.07f * (float) std::sin (time * 1.1 + (double) i * 2.399));
+            const float breath = (float) std::sin (time * 0.9 + (double) i * 2.399);
+            const float dotRadius = radius * (1.0f + 0.14f * breath);
             const auto playing = playingByIndex.find (i);
-            const float alpha = playing != playingByIndex.end() ? 0.35f + 0.65f * juce::jlimit (0.0f, 1.0f, playing->second->level * 4.0f) : 0.5f;
-            g.setColour (r.getColour().withAlpha (0.07f));
-            g.fillEllipse (juce::Rectangle<float> (dotRadius * 3.6f, dotRadius * 3.6f).withCentre (p));
+            const float alpha = playing != playingByIndex.end() ? 0.35f + 0.65f * juce::jlimit (0.0f, 1.0f, playing->second->level * 4.0f)
+                                                               : 0.52f + 0.1f * breath;
+            // A soft halo that breathes too (more than the circle, which gives some depth)
+            const float haloRadius = dotRadius * (1.9f + 0.35f * (float) std::sin (time * 0.7 + (double) i * 1.3));
+            juce::ColourGradient halo (r.getColour().withAlpha (0.28f), p, r.getColour().withAlpha (0.0f), p.translated (haloRadius, 0.0f), true);
+            g.setGradientFill (halo);
+            g.fillEllipse (juce::Rectangle<float> (haloRadius * 2.0f, haloRadius * 2.0f).withCentre (p));
             g.setColour (r.getColour().withAlpha (alpha));
             g.fillEllipse (p.x - dotRadius, p.y - dotRadius, dotRadius * 2.0f, dotRadius * 2.0f);
             if (highlightedIds.count (r.id) > 0)
@@ -221,7 +236,7 @@ void SoundMapComponent::paint (juce::Graphics& g)
             if (playing.index < 0 || playing.index >= (int) results->size() || playing.samples.size() < 8
                 || ! (*results)[(size_t) playing.index].hasPosition)
                 continue;
-            const auto centre = getScreenPosition (playing.index);
+            const auto centre = getDrawnPosition (playing.index);
             const float middle = radius * 1.5f, amplitude = radius * 0.5f;
             // Normalised so that quiet sounds are visible too
             float peak = 0.05f;
@@ -249,7 +264,7 @@ void SoundMapComponent::paint (juce::Graphics& g)
         {
             if (index < 0 || index >= (int) results->size() || ! (*results)[(size_t) index].hasPosition)
                 continue;
-            const auto p = getScreenPosition (index);
+            const auto p = getDrawnPosition (index);
             const float ring = radius + 2.5f;
             g.drawEllipse (p.x - ring, p.y - ring, ring * 2.0f, ring * 2.0f, 2.5f);
         }
@@ -259,7 +274,7 @@ void SoundMapComponent::paint (juce::Graphics& g)
         {
             if (index < 0 || index >= (int) results->size())
                 continue;
-            const auto p = getScreenPosition (index);
+            const auto p = getDrawnPosition (index);
             const bool isSelected = index == selectedIndex;
             const float ring = getDotRadius() + 4.0f;
             g.setColour (isSelected ? juce::Colours::white : juce::Colours::white.withAlpha (0.6f));
@@ -267,7 +282,7 @@ void SoundMapComponent::paint (juce::Graphics& g)
         }
         if (hoverIndex >= 0 && hoverIndex < (int) results->size())
         {
-            const auto p = getScreenPosition (hoverIndex);
+            const auto p = getDrawnPosition (hoverIndex);
             const auto name = (*results)[(size_t) hoverIndex].name;
             const juce::Font font (juce::FontOptions (12.0f));
             const float width = juce::jmin (260.0f, juce::GlyphArrangement::getStringWidth (font, name) + 12.0f);
@@ -283,13 +298,22 @@ void SoundMapComponent::paint (juce::Graphics& g)
         }
     }
 
+    // Selection rectangle
+    if (selectionRectangle.has_value())
+    {
+        g.setColour (SourceColours::accent.withAlpha (0.12f));
+        g.fillRect (*selectionRectangle);
+        g.setColour (SourceColours::accent.withAlpha (0.8f));
+        g.drawRect (*selectionRectangle, 1.0f);
+    }
+
     // How to navigate
     g.setColour (SourceColours::dimText.withAlpha (0.7f));
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
    #if JUCE_IOS || JUCE_ANDROID
-    const juce::String hint = "Drag a finger to listen, long-press to select several, two fingers to move, zoom and rotate, double tap to reset";
+    const juce::String hint = "Drag a finger to listen, long-press to select (then drag for a rectangle), two fingers to move, zoom and rotate, double tap to reset";
    #else
-    const juce::String hint = "Drag to move, scroll or pinch to zoom, Alt+drag to rotate, Cmd+hover to listen, Shift+click or long-press to select several, double-click to reset";
+    const juce::String hint = "Drag to move, scroll or pinch to zoom, right-drag to rotate, Cmd+hover to listen, Shift+click or Alt+drag to select several, double-click to reset";
    #endif
     g.drawText (hint, getLocalBounds().reduced (8, 4).removeFromBottom (14), juce::Justification::bottomLeft);
 }
@@ -340,6 +364,16 @@ void SoundMapComponent::mouseDown (const juce::MouseEvent& e)
     {
         totalMovement = 0.0f;
         gestureHadMultiplePointers = false;
+        selectionRectangle.reset();
+        // Alt+drag selects the sounds in a rectangle (on touch screens: long press, then drag)
+        selectionStart = e.position;
+        if (e.mods.isAltDown() && ! e.source.isTouch())
+            selectionRectangle = juce::Rectangle<float> (e.position, e.position);
+    }
+    else
+    {
+        selectionRectangle.reset();
+        repaint();
     }
     pointers[e.source.getIndex()] = e.position;
     if (pointers.size() > 1)
@@ -355,6 +389,17 @@ void SoundMapComponent::mouseDrag (const juce::MouseEvent& e)
     const auto previous = it->second;
     const auto current = e.position;
     totalMovement += previous.getDistanceFrom (current);
+
+    if (pointers.size() == 1 && e.source.isTouch() && ! selectionRectangle.has_value()
+        && e.getLengthOfMousePress() >= longPressMs && totalMovement < 12.0f)
+        selectionRectangle = juce::Rectangle<float> (selectionStart, selectionStart);  // Long press, then drag
+    if (selectionRectangle.has_value() && pointers.size() == 1)
+    {
+        selectionRectangle = juce::Rectangle<float> (selectionStart, current);
+        it->second = current;
+        repaint();
+        return;
+    }
 
     if (pointers.size() >= 2)
     {
@@ -380,7 +425,7 @@ void SoundMapComponent::mouseDrag (const juce::MouseEvent& e)
         // One finger plays the sounds it goes over (the map is moved with two fingers)
         audition (current, true);
     }
-    else if (e.mods.isAltDown() || e.mods.isPopupMenu())
+    else if (e.mods.isPopupMenu())
     {
         // Rotate around the centre of the component
         const auto centre = getLocalBounds().getCentre().toFloat();
@@ -399,6 +444,22 @@ void SoundMapComponent::mouseUp (const juce::MouseEvent& e)
 {
     pointers.erase (e.source.getIndex());
     lastAuditionedIndex = -1;
+    if (selectionRectangle.has_value())
+    {
+        // The sounds in the rectangle are added to the selection
+        const auto rectangle = *selectionRectangle;
+        selectionRectangle.reset();
+        repaint();
+        if (results != nullptr && rectangle.getWidth() + rectangle.getHeight() > 4.0f && onSoundsSelectedInRectangle != nullptr)
+        {
+            std::set<int> indices;
+            for (int i = 0; i < (int) results->size(); ++i)
+                if ((*results)[(size_t) i].hasPosition && rectangle.contains (getScreenPosition (i)))
+                    indices.insert (i);
+            onSoundsSelectedInRectangle (indices);
+        }
+        return;
+    }
     if (pointers.empty() && ! gestureHadMultiplePointers && totalMovement < 6.0f && ! e.mods.isPopupMenu())
     {
         const int index = getSoundAt (e.position, getDotRadius() + (e.source.isTouch() ? 12.0f : 5.0f));

@@ -341,11 +341,21 @@ public:
         setTooltip (name);
     }
 
+    /** A background colour instead of the default one (e.g. the colour of a sound while it plays). */
+    void setBackgroundColour (std::optional<juce::Colour> colour)
+    {
+        if (colour != backgroundOverride)
+        {
+            backgroundOverride = colour;
+            repaint();
+        }
+    }
+
     void paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown) override
     {
         auto bounds = getLocalBounds().toFloat().reduced (0.5f);
         // Toggle buttons that are on (e.g. mute) are highlighted
-        const auto background = getToggleState() ? SourceColours::warning.darker (0.2f) : SourceColours::control;
+        const auto background = backgroundOverride.value_or (getToggleState() ? SourceColours::warning.darker (0.2f) : SourceColours::control);
         g.setColour (isButtonDown ? SourceColours::accent : (isMouseOver ? background.brighter (0.15f) : background));
         g.fillRoundedRectangle (bounds, 4.0f);
 
@@ -444,6 +454,7 @@ public:
     }
 
 private:
+    std::optional<juce::Colour> backgroundOverride;
     Icon icon;
 };
 

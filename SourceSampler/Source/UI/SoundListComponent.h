@@ -12,6 +12,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "SoundDetails.h"
+#include "CCLicenseIcons.h"
 #include "SourceLookAndFeel.h"
 
 
@@ -37,6 +39,7 @@ struct SoundListItem
     int rootNote = -1;
     int numMappedNotes = 0;
     juce::String notesDescription;
+    SoundDetails details;  // As in the sound panel (without "preview quality")
 
     static SoundListItem fromState (const juce::ValueTree& soundState);
 };

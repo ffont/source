@@ -188,13 +188,16 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     randomSelectButton.setTooltip ("Select this number of random sounds from the results");
     randomSelectButton.onClick = [this] { selectRandomly ((int) randomCountSlider.getValue()); };
     addChildComponent (randomSelectButton);
-    mapClearSelectionButton.setTooltip ("Deselect all the selected sounds");
-    mapClearSelectionButton.onClick = [this] { setSelection ({}); };
-    addChildComponent (mapClearSelectionButton);
     setupNumberSlider (randomCountSlider, 1, 128, 1, 16, *this);
     randomCountSlider.setTooltip ("Number of sounds to select randomly");
     randomCountSlider.setVisible (false);
     map.onSoundToggled = [this] (int index) { toggleInSelection (index); };
+    map.onSoundsSelectedInRectangle = [this] (const std::set<int>& indices)
+    {
+        auto newSelection = selection;
+        newSelection.insert (indices.begin(), indices.end());
+        setSelection (newSelection);
+    };
     addButton.setColour (juce::TextButton::buttonColourId, SourceColours::accent.darker (0.3f));
     replaceButton.setTooltip ("Replace the audio of a sound of the preset with this one (keeping its settings)");
     replaceButton.onClick = [this] { showReplaceMenu(); };
@@ -233,7 +236,6 @@ void SearchPanel::showMap (bool shouldShowMap)
     table.setVisible (! mapVisible);
     for (auto* c : std::initializer_list<juce::Component*> { &randomSelectButton, &randomCountSlider })
         c->setVisible (mapVisible && results != nullptr && ! results->empty());
-    mapClearSelectionButton.setVisible (mapVisible && ! selection.empty());
     mapViewButton.setToggleState (mapVisible, juce::dontSendNotification);
     listViewButton.setToggleState (! mapVisible, juce::dontSendNotification);
     if (! mapVisible && selectedIndex >= 0)
@@ -424,6 +426,8 @@ void SearchPanel::addSelectionToPreset (bool replace)
     statusLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     setSelection ({});
     updateFromState (getPreset());
+    if (replace && onSoundsReplaced != nullptr)
+        onSoundsReplaced ({});
 }
 
 void SearchPanel::addResultToPreset (int index)
@@ -453,6 +457,8 @@ void SearchPanel::replaceSoundWithResult (const juce::String& soundUUID, int ind
     statusLabel.setText ("Replaced a sound with \"" + result->name + "\"", juce::dontSendNotification);
     statusLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     updateFromState (getPreset());
+    if (onSoundsReplaced != nullptr)
+        onSoundsReplaced (soundUUID);
 }
 
 void SearchPanel::showReplaceMenu()
@@ -528,7 +534,6 @@ void SearchPanel::updateSelectedSoundInfo()
     const bool multiple = ! selection.empty();
     for (auto* c : std::initializer_list<juce::Component*> { &addSelectionButton, &replacePresetButton, &clearSelectionButton })
         c->setVisible (multiple);
-    mapClearSelectionButton.setVisible (mapVisible && multiple);
     if (multiple)
     {
         for (auto* c : std::initializer_list<juce::Component*> { &playButton, &stopButton, &addButton, &replaceButton, &previewStatusLabel })
@@ -550,8 +555,9 @@ void SearchPanel::updateSelectedSoundInfo()
     selectedNameLabel.setText (result->name, juce::dontSendNotification);
     const bool inPreset = soundIdsInPreset.count (result->id) > 0;
     juce::StringArray details { "by " + result->username, formatDuration (result->duration), SourceHelpers::getShortLicenseName (result->license),
-                                result->format, formatSize (result->filesize), "Freesound #" + juce::String (result->id) };
+                                result->format, formatSize (result->filesize), "#" + juce::String (result->id) };
     selectedDetailsLabel.setDetails (details, " - ", 2, result->license, inPreset ? "  (in preset)" : juce::String());
+    selectedDetailsLabel.setLink (details.size() - 1, juce::URL ("https://freesound.org/s/" + juce::String (result->id) + "/"));
     addButton.setButtonText (inPreset ? "Add again" : "Add to preset");
 }
 
@@ -775,8 +781,6 @@ void SearchPanel::resized()
     randomCountSlider.setBounds (randomRow.removeFromRight (92));
     randomRow.removeFromRight (4);
     randomSelectButton.setBounds (randomRow.removeFromRight (130));
-    mapClearSelectionButton.setBounds (randomSelectButton.getBounds().translated (0, rowHeight + 4));
     randomSelectButton.toFront (false);
     randomCountSlider.toFront (false);
-    mapClearSelectionButton.toFront (false);
 }
