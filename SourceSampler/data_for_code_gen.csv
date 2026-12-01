@@ -13,22 +13,22 @@ freezePlayheadSpeed;float;1;5000;100;1;speed modifier for the max speed at which
 filterCutoff;float;10;20000;20000;1;
 filterRessonance;float;0;1;0;1;
 filterType;int;0;2;0;;lowpass/bandpass/highpass (12 dB/octave)
-filterKeyboardTracking;float;0;1;0;;
-filterAttack;float;0.0;20.0;0.01;;seconds
-filterDecay;float;0.0;20.0;0.0;;seconds
-filterSustain;float;0.0;1.0;1.0;;amount
-filterRelease;float;0.0;20.0;0.01;;seconds
-filterADSR2CutoffAmt;float;0;100;1;;
+filterKeyboardTracking;float;0;1;0;1;
+filterAttack;float;0.0;20.0;0.01;1;seconds
+filterDecay;float;0.0;20.0;0.0;1;seconds
+filterSustain;float;0.0;1.0;1.0;1;amount
+filterRelease;float;0.0;20.0;0.01;1;seconds
+filterADSR2CutoffAmt;float;0;100;1;1;
 gain;float;-80;12;-10;1;db
-attack;float;0.0;20.0;0.01;;seconds
-decay;float;0.0;20.0;0.0;;seconds
-sustain;float;0.0;1.0;1.0;;amount
-release;float;0.0;20.0;0.01;;seconds
+attack;float;0.0;20.0;0.01;1;seconds
+decay;float;0.0;20.0;0.0;1;seconds
+sustain;float;0.0;1.0;1.0;1;amount
+release;float;0.0;20.0;0.01;1;seconds
 pan;float;-1;1;0;1;
 pitch;float;-36;36;0;1;semitones (with respect to midi root note)
-pitchBendRangeUp;float;0;36;12;;semitones
-pitchBendRangeDown;float;0;36;12;;semitones
-velSensitivity;float;0;6;1.0;;modifier to velocity values applies as X^velSensitivity
+pitchBendRangeUp;float;0;36;12;1;semitones
+pitchBendRangeDown;float;0;36;12;1;semitones
+velSensitivity;float;0;6;1.0;1;modifier to velocity values applies as X^velSensitivity
 midiChannel;int;0;16;0;;global,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16
 pitchShift;float;-36;36;0;0;semitones (with respect to midi root note)
 timeStretch;float;0.1;4.0;1.0;0;time stretch ratio (1=no change, 2=2x slower)

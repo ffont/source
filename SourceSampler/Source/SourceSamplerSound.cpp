@@ -12,6 +12,7 @@
 #include "SourceSamplerVoice.h"
 #include "SourceSamplerSynthesiser.h"
 #include "SourceParameters.h"
+#include "ModulationTargets.h"
 
 
 SourceSamplerSound::SourceSamplerSound (const juce::ValueTree& _state,
@@ -922,9 +923,11 @@ void SourceSound::addOrEditModulator(const juce::String& uuid, const juce::Strin
         DBG("Invalid modulator type " << type);
         return;
     }
-    const auto* parameterInfo = findSoundParameterInfo(parameterName);
-    if (parameterInfo == nullptr || parameterInfo->isInt){
-        DBG("Invalid parameter for modulator " << parameterName);
+    // A sound parameter or another modulator's setting (see ModulationTargets.h), not one of its own
+    // (empty: no target, e.g. after its target modulator was removed)
+    const auto target = ModulationTargets::parse(parameterName);
+    if (parameterName.isNotEmpty() && (!target.valid || (target.isModulatorSetting() && target.modulatorUUID == uuid))){
+        DBG("Invalid target for modulator " << parameterName);
         return;
     }
     minRange = juce::jlimit(-1.0f, 1.0f, minRange);
@@ -988,8 +991,22 @@ void SourceSound::addOrEditModulator(const juce::String& uuid, const juce::Strin
 
 void SourceSound::removeModulator(const juce::String& uuid){
     auto modulator = state.getChildWithProperty(SourceIDs::uuid, uuid);
-    if (modulator.isValid() && modulator.hasType(SourceIDs::MODULATOR))
+    if (modulator.isValid() && modulator.hasType(SourceIDs::MODULATOR)){
         state.removeChild(modulator, nullptr);
+        // What targeted its settings: the MIDI CC mappings are removed, the modulators are left without a target
+        const auto prefix = ModulationTargets::getModulatorPrefix() + uuid + ":";
+        for (int i = state.getNumChildren() - 1; i >= 0; --i){
+            auto child = state.getChild(i);
+            if (!child.getProperty(SourceIDs::parameterName).toString().startsWith(prefix))
+                continue;
+            if (child.hasType(SourceIDs::MIDI_CC_MAPPING)){
+                const juce::ScopedLock sl (midiMappingCreateDeleteLock);
+                state.removeChild(i, nullptr);
+            } else if (child.hasType(SourceIDs::MODULATOR)){
+                child.setProperty(SourceIDs::parameterName, "", nullptr);
+            }
+        }
+    }
     updateModulatorsSnapshot();
 }
 
@@ -999,18 +1016,38 @@ void SourceSound::updateModulatorsSnapshot(){
     // children (the UI shows the values of each modulator by index), so invalid ones are kept with a zero range.
     Modulators newModulators;
     int numNew = 0;
+    // Modulators that target a setting of another modulator refer to it by its UUID (and need its type)
+    juce::StringArray uuids;
+    std::vector<SourceHelpers::ModulatorType> types;
+    for (const auto& child: state){
+        if (child.hasType(SourceIDs::MODULATOR)){
+            uuids.add(child.getProperty(SourceIDs::uuid).toString());
+            types.push_back(SourceHelpers::modulatorTypeFromName(child.getProperty(SourceIDs::modulatorType).toString()));
+        }
+    }
     for (const auto& child: state){
         if (!child.hasType(SourceIDs::MODULATOR) || numNew >= maxModulators)
             continue;
+        const int index = numNew;
         auto& modulator = newModulators[(size_t)numNew++];
         const auto type = SourceHelpers::modulatorTypeFromName(child.getProperty(SourceIDs::modulatorType).toString());
-        const auto* parameterInfo = findSoundParameterInfo(child.getProperty(SourceIDs::parameterName).toString());
-        if (type == SourceHelpers::ModulatorType::numTypes || parameterInfo == nullptr || parameterInfo->isInt){
+        const auto target = ModulationTargets::parse(child.getProperty(SourceIDs::parameterName).toString());
+        int targetModulator = -1;
+        if (target.isModulatorSetting()){
+            targetModulator = uuids.indexOf(target.modulatorUUID);
+            // Not itself, and only settings the target has
+            if (targetModulator == index || targetModulator < 0 || targetModulator >= maxModulators
+                || !ModulationTargets::hasSetting(types[(size_t)targetModulator], target.setting))
+                targetModulator = -1;
+        }
+        if (type == SourceHelpers::ModulatorType::numTypes || !target.valid || (target.isModulatorSetting() && targetModulator < 0)){
             modulator = Modulator();  // No target, no effect
             continue;
         }
         modulator.type = type;
-        modulator.parameter = parameterInfo->getIdentifier();
+        modulator.parameter = target.parameter != nullptr ? target.parameter->getIdentifier() : juce::Identifier();
+        modulator.targetModulator = targetModulator;
+        modulator.targetSetting = (int)target.setting;
         modulator.minRange = child.getProperty(SourceIDs::minRange, SourceDefaults::modulatorMinRange);
         modulator.maxRange = child.getProperty(SourceIDs::maxRange, SourceDefaults::modulatorMaxRange);
         modulator.lfoWaveform = child.getProperty(SourceIDs::lfoWaveform, SourceDefaults::lfoWaveform);
@@ -1027,9 +1064,9 @@ void SourceSound::updateModulatorsSnapshot(){
         modulator.stepsRate = child.getProperty(SourceIDs::stepsRate, SourceDefaults::stepsRate);
         modulator.stepsSyncLength = child.getProperty(SourceIDs::stepsSyncLength, SourceDefaults::stepsSyncLength);
         modulator.stepValues = SourceHelpers::parseStepValues(child.getProperty(SourceIDs::stepValues).toString());
-        modulator.parameterMin = parameterInfo->minValue;
-        modulator.parameterMax = parameterInfo->maxValue;
-        modulator.octaves = SourceHelpers::isOctaveScaleParameter(parameterInfo->name);
+        modulator.parameterMin = target.minValue;
+        modulator.parameterMax = target.maxValue;
+        modulator.octaves = target.octaves;
     }
     const juce::SpinLock::ScopedLockType sl (modulatorsLock);
     modulators = newModulators;
@@ -1092,16 +1129,29 @@ void SourceSound::applyMappingsValue(int number, float normInputValue) {
     {
         lastCcValues[(size_t)number] = normInputValue;
         std::vector<MidiCCMapping*> mappings = getMidiMappingsForCcNumber(number);
+        bool modulatorsChanged = false;
         for (int i=0; i<mappings.size(); i++){
             float value = juce::jmap(normInputValue, mappings[i]->minRange.get(), mappings[i]->maxRange.get());
-            // Normalised value of the parameter (on a logarithmic scale for octave scale parameters, like the cutoff)
+            // Normalised value of the target (on a logarithmic scale for octave scale targets, like the cutoff)
             const juce::String parameterName = mappings[i]->parameterName.get();
-            if (const auto* info = findSoundParameterInfo(parameterName))
+            const auto target = ModulationTargets::parse(parameterName);
+            if (target.isModulatorSetting()){
+                // A setting of one of the sound's modulators
+                auto modulator = ModulationTargets::findModulator(state, target.modulatorUUID);
+                if (modulator.isValid()){
+                    modulator.setProperty(ModulationTargets::getSettingInfo(target.setting).id,
+                                          (float)SourceHelpers::normalisedToParameterValue(value, target.minValue, target.maxValue, target.octaves), nullptr);
+                    modulatorsChanged = true;
+                }
+            }
+            else if (const auto* info = findSoundParameterInfo(parameterName))
                 setParameterByNameFloat(parameterName, (float)SourceHelpers::normalisedToParameterValue(value, info->minValue, info->maxValue,
                                                                                                         SourceHelpers::isOctaveScaleParameter(parameterName)), false);
             else
                 setParameterByNameFloat(parameterName, value, true);
         }
+        if (modulatorsChanged)
+            updateModulatorsSnapshot();
     }
 };
 

@@ -9,6 +9,7 @@
 #include "MacrosStrip.h"
 #include "SourceSampler.h"
 #include "SourceParameters.h"
+#include "ModulationTargets.h"
 
 //==============================================================================
 /** The knob of a macro: right-click (touch: long press without moving) shows the macro's mappings. */
@@ -426,12 +427,8 @@ void MacrosStrip::parameterEdited (const juce::String& soundUUID, const juce::St
     const int macroIndex = getLearningMacro();
     if (macroIndex < 0)
         return;
-    // Only parameters that can be mapped (like MIDI CCs)
-    bool mappable = false;
-    for (const auto& info : getSoundParametersInfo())
-        if (juce::String (info.name) == parameterName && info.midiCCEnabled && ! info.isInt)
-            mappable = true;
-    if (! mappable)
+    // Only what can be mapped (sound parameters and modulator settings, see ModulationTargets.h)
+    if (! ModulationTargets::parse (parameterName).valid)
     {
         // Shown in the hint while learning
         const auto name = getParameterDisplayName != nullptr ? getParameterDisplayName (parameterName) : parameterName;

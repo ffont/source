@@ -9,6 +9,7 @@
 #include <JuceHeader.h>
 #include "helpers_source.h"
 #include "SourceParameters.h"
+#include "ModulationTargets.h"
 
 
 class NoteLayoutTests : public juce::UnitTest
@@ -556,6 +557,35 @@ public:
         expectEquals (formatOctaves (-1.25), juce::String ("-1.3 oct"));
         expectEquals (formatOctaves (-0.01), juce::String ("0.0 oct"));
         expectEquals (parseParameterAmount ("+2 oct"), 2.0);
+
+        beginTest ("Modulation targets: float sound parameters (not pitch shift and time stretch) and modulator settings");
+        {
+            using namespace ModulationTargets;
+            expect (parse ("filterCutoff").valid);
+            expect (parse ("filterCutoff").octaves);
+            expect (parse ("attack").valid, "Envelope times can be mapped");
+            expect (parse ("velSensitivity").valid);
+            expect (! parse ("timeStretch").valid, "Re-renders the sample");
+            expect (! parse ("pitchShift").valid);
+            expect (! parse ("launchMode").valid, "Integer parameters can't");
+            expect (! parse ("nonsense").valid);
+            const auto name = makeModulatorTarget ("abc-123", Setting::lfoRate);
+            expectEquals (name, juce::String ("modulator:abc-123:lfoRate"));
+            const auto target = parse (name);
+            expect (target.isModulatorSetting());
+            expectEquals (target.modulatorUUID, juce::String ("abc-123"));
+            expect (target.setting == Setting::lfoRate);
+            expect (target.octaves, "Rates on a logarithmic scale");
+            expectEquals (target.maxValue, SourceHelpers::maxLfoRate);
+            expect (parse (makeModulatorTarget ("x", Setting::maxRange)).minValue == -1.0f);
+            expect (! parse ("modulator:abc:nonsense").valid);
+            expect (! parse ("modulator::lfoRate").valid);
+            expect (hasSetting (ModulatorType::lfo, Setting::lfoRate));
+            expect (! hasSetting (ModulatorType::lfo, Setting::attack));
+            expect (hasSetting (ModulatorType::adsr, Setting::sustain));
+            expect (hasSetting (ModulatorType::velocity, Setting::maxRange));
+            expect (! hasSetting (ModulatorType::velocity, Setting::stepsRate));
+        }
     }
 };
 

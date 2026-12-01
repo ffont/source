@@ -442,7 +442,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
         });
     //  SOURCE_DEBUG_MACROS=1               maps macros (1: cutoff of all sounds, 2: pan and 3: pitch of the first sound),
     //                                      sets some values and turns learn mode on with macro 4
-    //                                      (=2: and tries to map the attack, which can't be mapped)
+    //                                      (=2: and tries to map the time stretch, which can't be mapped)
     //                                      (=3: maps macro 5 to all the parameters that can be mapped, in all sounds,
     //                                      macro 6 to the cutoff of all sounds and macro 7 to the cutoff and pan of two)
     const auto debugMacros = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MACROS", {});
@@ -519,7 +519,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
             safe->sendAction (ACTION_SET_MACRO_NAME, { "3", "Detune" });
             safe->macrosStrip.startLearning (3);
             if (debugMacros == "2")
-                safe->macrosStrip.parameterEdited ({}, "attack");
+                safe->macrosStrip.parameterEdited ({}, "timeStretch");
         });
     //  SOURCE_DEBUG_MODULATION=1           adds modulators to the first sound (LFOs on the cutoff and pan, an envelope on
     //                                      the pitch) and plays it (the knobs and sliders show the modulated values)

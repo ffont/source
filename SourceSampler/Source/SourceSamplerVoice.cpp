@@ -9,6 +9,7 @@
 */
 
 #include "SourceSamplerVoice.h"
+#include "ModulationTargets.h"
 #include "SourceSamplerSynthesiser.h"
 
 
@@ -440,9 +441,50 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
     if (auto* synth = static_cast<SourceSamplerSynthesiser*> (sound->getSourceSound()->getSampler()))
         bpm = synth->getCurrentBpm();
     const double beatSeconds = 60.0 / juce::jlimit (SourceHelpers::minBpm, SourceHelpers::maxBpm, bpm);
+
+    // Modulators that modulate settings of other modulators (rate, depth...) use their outputs of the previous chunk,
+    // so that the order doesn't matter and chains and loops of modulators are stable
+    std::array<std::array<float, ModulationTargets::numSettings>, SourceSound::maxModulators> settingOffsets {};
+    std::array<bool, SourceSound::maxModulators> hasSettingOffsets {};
+    for (int j = 0; j < numModulators; ++j)
+    {
+        const auto& source = modulators[(size_t) j];
+        const float output = modulatorStates[(size_t) j].output;
+        if (source.targetModulator < 0 || source.targetModulator >= numModulators || output == 0.0f)
+            continue;
+        settingOffsets[(size_t) source.targetModulator][(size_t) source.targetSetting] += output;
+        hasSettingOffsets[(size_t) source.targetModulator] = true;
+    }
+    SourceSound::Modulator modulated;  // A modulator with its modulated settings
+
     for (int i = 0; i < numModulators; ++i)
     {
-        const auto& modulator = modulators[(size_t) i];
+        const SourceSound::Modulator* current = &modulators[(size_t) i];
+        if (hasSettingOffsets[(size_t) i])
+        {
+            modulated = *current;
+            auto apply = [&] (ModulationTargets::Setting setting, float& value)
+            {
+                const float offset = settingOffsets[(size_t) i][(size_t) setting];
+                if (offset != 0.0f)
+                {
+                    const auto& info = ModulationTargets::getSettingInfo (setting);
+                    value = SourceHelpers::applyModulationOffset (value, offset, info.minValue, info.maxValue, info.octaves);
+                }
+            };
+            using S = ModulationTargets::Setting;
+            apply (S::lfoRate, modulated.lfoRate);
+            apply (S::lfoAttack, modulated.lfoAttack);
+            apply (S::stepsRate, modulated.stepsRate);
+            apply (S::attack, modulated.attack);
+            apply (S::decay, modulated.decay);
+            apply (S::sustain, modulated.sustain);
+            apply (S::release, modulated.release);
+            apply (S::minRange, modulated.minRange);
+            apply (S::maxRange, modulated.maxRange);
+            current = &modulated;
+        }
+        const auto& modulator = *current;
         auto& modulatorState = modulatorStates[(size_t) i];
         float signal = 0.0f;
         if (modulator.type == SourceHelpers::ModulatorType::lfo)

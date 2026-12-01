@@ -265,6 +265,9 @@ public:
         float parameterMin = 0.0f;
         float parameterMax = 1.0f;
         bool octaves = false;  // SourceHelpers::isOctaveScaleParameter: the offsets are in octaves
+        // Or a setting of another modulator (see ModulationTargets.h; parameter is then null)
+        int targetModulator = -1;  // Index of the modulator
+        int targetSetting = 0;     // ModulationTargets::Setting
     };
     static constexpr int maxModulators = 16;
     using Modulators = std::array<Modulator, maxModulators>;

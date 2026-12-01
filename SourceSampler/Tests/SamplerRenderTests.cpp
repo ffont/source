@@ -12,6 +12,7 @@
 #include "SourceSamplerSynthesiser.h"
 #include "SourceSamplerSound.h"
 #include "SourceSamplerVoice.h"
+#include "ModulationTargets.h"
 
 
 class SamplerRenderTests : public juce::UnitTest
@@ -741,6 +742,72 @@ public:
             }
             expectEquals (minSeen, -1.0f);
             expectEquals (maxSeen, 0.0f);
+        }
+
+        beginTest ("Modulators can modulate settings of other modulators (not their own), and MIDI CCs can set them");
+        {
+            Fixture f;
+            auto* sound = f.addSound (f.sineFile, 60);
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+            const float reference = TestUtils::rms (f.render (noteOn (60), 8));
+            f.synth.allNotesOff (0, false);
+
+            // LFO A: a 2 Hz square on the gain with max = 0 (no effect by itself). Velocity modulator B moves A's max
+            // to -1, so A silences the first quarter of each cycle (as in the test above)
+            const auto lfo = juce::Uuid().toString(), velocity = juce::Uuid().toString();
+            sound->addOrEditModulator (lfo, MODULATOR_TYPE_LFO, "gain", 0.0f, 0.0f, SourceHelpers::lfoSquare, 2.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            sound->addOrEditModulator (velocity, MODULATOR_TYPE_VELOCITY, ModulationTargets::makeModulatorTarget (lfo, ModulationTargets::Setting::maxRange),
+                                       -1.0f, -1.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            SourceSound::Modulators copied;
+            expectEquals (sound->copyModulators (copied), 2);
+            expectEquals (copied[1].targetModulator, 0);
+            expectEquals (copied[1].targetSetting, (int) ModulationTargets::Setting::maxRange);
+            expect (copied[1].parameter.isNull(), "No sound parameter");
+
+            auto output = f.render (noteOn (60), 43);  // ~0.5 s
+            auto segment = [&output] (double start, double end)
+            {
+                const int first = (int) (start * sampleRate), num = (int) ((end - start) * sampleRate);
+                juce::AudioBuffer<float> part (2, num);
+                for (int c = 0; c < 2; ++c)
+                    part.copyFrom (c, 0, output, c, first, num);
+                return TestUtils::rms (part);
+            };
+            expectLessThan (segment (0.02, 0.23), 0.001f, "The velocity modulator moved the LFO's max");
+            expectGreaterThan (segment (0.27, 0.48), reference * 0.8f);
+            expectEquals ((float) sound->state.getProperty (SourceIDs::gain), SourceDefaults::gain);
+            expectEquals ((float) ModulationTargets::findModulator (sound->state, lfo).getProperty (SourceIDs::maxRange), 0.0f,
+                          "The LFO's setting itself must not change");
+            f.synth.allNotesOff (0, false);
+
+            // A modulator can't target its own settings, nor settings its target doesn't have
+            sound->addOrEditModulator (lfo, MODULATOR_TYPE_LFO, ModulationTargets::makeModulatorTarget (lfo, ModulationTargets::Setting::lfoRate),
+                                       0.0f, 0.5f, SourceHelpers::lfoSquare, 2.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            expectEquals (ModulationTargets::findModulator (sound->state, lfo).getProperty (SourceIDs::parameterName).toString(), juce::String ("gain"));
+            sound->addOrEditModulator (velocity, MODULATOR_TYPE_VELOCITY, ModulationTargets::makeModulatorTarget (lfo, ModulationTargets::Setting::attack),
+                                       -1.0f, -1.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            expectEquals (sound->copyModulators (copied), 2);
+            expectEquals (copied[1].targetModulator, -1, "LFOs have no ADSR attack");
+            expectEquals (copied[1].maxRange, 0.0f);
+
+            // MIDI CC mappings set modulator settings (rates on a logarithmic scale)
+            sound->addOrEditMidiMapping (juce::Uuid().toString(), 20, ModulationTargets::makeModulatorTarget (lfo, ModulationTargets::Setting::lfoRate), 0.0f, 1.0f);
+            sound->applyMidiCCModulations (1, 20, 127);
+            expectWithinAbsoluteError ((float) ModulationTargets::findModulator (sound->state, lfo).getProperty (SourceIDs::lfoRate), SourceHelpers::maxLfoRate, 0.001f);
+            sound->applyMidiCCModulations (1, 20, 0);
+            expectWithinAbsoluteError ((float) ModulationTargets::findModulator (sound->state, lfo).getProperty (SourceIDs::lfoRate), SourceHelpers::minLfoRate, 0.0001f);
+            expectEquals (sound->copyModulators (copied), 2);
+            expectWithinAbsoluteError (copied[0].lfoRate, SourceHelpers::minLfoRate, 0.0001f, "The voices get the new setting");
+
+            // Removing a modulator removes the MIDI CC mappings of its settings and leaves its modulators without target
+            sound->addOrEditModulator (velocity, MODULATOR_TYPE_VELOCITY, ModulationTargets::makeModulatorTarget (lfo, ModulationTargets::Setting::maxRange),
+                                       -1.0f, -1.0f, 0, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f);
+            sound->removeModulator (lfo);
+            expectEquals (sound->getNumMidiCCMappings(), 0);
+            expectEquals (ModulationTargets::findModulator (sound->state, velocity).getProperty (SourceIDs::parameterName).toString(), juce::String());
+            expectEquals (sound->copyModulators (copied), 1);
+            expectEquals (copied[0].targetModulator, -1);
+            expect (copied[0].parameter.isNull());
         }
 
         beginTest ("Modulators: synced LFOs follow the tempo, and the LFO attack delays the modulation");

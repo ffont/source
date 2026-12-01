@@ -445,8 +445,8 @@ public:
                 expectEquals ((int) strip.getMacroMappings (1).size(), 2, "Other macros keep their mappings");
             }
             strip.startLearning (1);
-            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "attack");
-            expectEquals (numMacroMappings (first, 1), 1, "Attack can't be mapped");
+            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "timeStretch");
+            expectEquals (numMacroMappings (first, 1), 1, "Time stretch can't be mapped");
             expect (strip.getHintText().contains ("can't be assigned to a macro"), strip.getHintText());
         }
 
