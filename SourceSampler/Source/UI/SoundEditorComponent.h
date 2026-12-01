@@ -319,12 +319,17 @@ private:
         int getControlsHeight() const override { return 62; }
         bool isBeingEdited() const override;
         void resized() override;
-        LabelledSlider ccNumber { "CC" };
+        LabelledSlider ccNumber { "CC" };  // The CC number (0-127) or the macro number (1-12)
+        juce::ComboBox source;               // MIDI CC or macro
         ModulatorScope scope;
+        bool isMacro() const { return source.getSelectedId() == 2; }
+        /** The "CC number" of the mapping (macros: from MACRO_CC_NUMBER_OFFSET). */
+        int getMappingNumber() const { return isMacro() ? MACRO_CC_NUMBER_OFFSET + (int) ccNumber.slider.getValue() - 1 : (int) ccNumber.slider.getValue(); }
+        void setSource (bool macro);
     };
 
     void addModulator (SourceHelpers::ModulatorType type);
-    void addMapping();
+    void addMapping (bool macro = false);
     void sendModulator (ModulatorRow& row);
     void sendMapping (MappingRow& row);
     void updateModulatorRow (ModulatorRow& row, const juce::ValueTree& state, bool mpeEnabled);
@@ -345,7 +350,7 @@ private:
     juce::TextButton addLfoButton { "Add LFO" }, addAdsrButton { "Add ADSR" }, addStepsButton { "Add steps" };
     juce::TextButton addPressureButton { "Add pressure" }, addVelocityButton { "Add velocity" }, addModWheelButton { "Add mod wheel" };
     juce::TextButton addSlideButton { "Add slide (MPE only)" }, addGlideButton { "Add glide (MPE only)" };
-    juce::TextButton addCcButton { "Add MIDI CC" };
+    juce::TextButton addCcButton { "Add MIDI CC" }, addMacroButton { "Add macro" };
     int ccSectionY = 0;  // Top of the MIDI CC section (its header)
     std::map<int, uint32_t> lastReadCounts;  // Per voice
 };
@@ -362,6 +367,11 @@ public:
 
     /** Refreshes all values from the state. */
     void updateFromState();
+    /** A parameter changed by the user (sound UUID, empty for all sounds, and parameter name), e.g. to map it to a
+        macro in learn mode. */
+    std::function<void (const juce::String& soundUUID, const juce::String& parameterName)> onParameterEdited;
+    /** The name shown for a sound parameter ("Cutoff" for filterCutoff). */
+    static juce::String getParameterDisplayName (const juce::String& parameterName);
     void setPlayheads (std::vector<float> positions) { waveform.setPlayheads (std::move (positions)); }
     /** Updates the views of the voices playing the sound: the modulators' oscilloscopes and envelopes, the notes in the
         envelope graphs and the spectra in the filter graph (call it periodically). */

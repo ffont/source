@@ -1093,10 +1093,13 @@ void ModulatorsComponent::Row::paint (juce::Graphics& g)
 ModulatorsComponent::MappingRow::MappingRow (ModulatorsComponent& owner)
 {
     kind = SourceIDs::MIDI_CC_MAPPING;
-    typeLabel.setText ("MIDI CC", juce::dontSendNotification);
-    typeLabel.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
-    typeLabel.setColour (juce::Label::textColourId, SourceColours::accent);
-    addAndMakeVisible (typeLabel);
+    // The source: a MIDI CC or a macro (macros are host-automatable, see MacrosStrip)
+    source.addItem ("MIDI CC", 1);
+    source.addItem ("Macro", 2);
+    source.setSelectedId (1, juce::dontSendNotification);
+    source.setTooltip ("What sets the parameter: a MIDI CC, or a macro (the knobs at the top of the General tab, also plugin parameters for host automation)");
+    source.onChange = [this, &owner] { setSource (isMacro()); owner.sendMapping (*this); };
+    addAndMakeVisible (source);
 
     for (const auto& info : getSoundParametersInfo())
         if (info.midiCCEnabled && ! info.isInt)
@@ -1136,7 +1139,18 @@ bool ModulatorsComponent::MappingRow::isBeingEdited() const
     for (auto* s : { &minRange, &maxRange, &ccNumber })
         if (s->slider.isMouseButtonDown())
             return true;
-    return target.isPopupActive();
+    return target.isPopupActive() || source.isPopupActive();
+}
+
+void ModulatorsComponent::MappingRow::setSource (bool macro)
+{
+    source.setSelectedId (macro ? 2 : 1, juce::dontSendNotification);
+    const int value = juce::jlimit (macro ? 1 : 0, macro ? NUM_MACROS : 127, (int) ccNumber.slider.getValue());
+    ccNumber.slider.setRange (macro ? 1.0 : 0.0, macro ? (double) NUM_MACROS : 127.0, 1.0);
+    ccNumber.slider.setValue (value, juce::dontSendNotification);
+    ccNumber.label.setText (macro ? "Macro" : "CC", juce::dontSendNotification);
+    ccNumber.slider.setTooltip (macro ? "Macro number" : "MIDI CC number");
+    scope.setTooltip (macro ? "Value set by the mapping when the macro changes" : "Value set by the mapping when the CC is received; the last value is held");
 }
 
 void ModulatorsComponent::MappingRow::resized()
@@ -1148,7 +1162,7 @@ void ModulatorsComponent::MappingRow::resized()
     auto line2 = b;
     auto centred = [] (juce::Rectangle<int> r, int height) { return r.withSizeKeepingCentre (r.getWidth(), height); };
     removeButton.setBounds (line1.removeFromRight (22).withSizeKeepingCentre (22, 20));
-    typeLabel.setBounds (line1.removeFromLeft (getTypeLabelWidth()));
+    source.setBounds (centred (line1.removeFromLeft (getTypeLabelWidth() + 10), 22).withTrimmedRight (6));
     target.setBounds (centred (line1.removeFromLeft (juce::jmin (170, line1.getWidth() / 2)), 22));
     line1.removeFromLeft (6);
     ccNumber.setBounds (centred (line1.removeFromLeft (juce::jmin (130, line1.getWidth() - 6)), 24));
@@ -1238,8 +1252,11 @@ ModulatorsComponent::ModulatorsComponent (SourceActionSender actionSender) : act
     addAndMakeVisible (addStepsButton);
     addLfoButton.setTooltip ("Add a low frequency oscillator (restarts with each note)");
     addAdsrButton.setTooltip ("Add an envelope (attack, decay, sustain, release; restarts with each note)");
-    addCcButton.onClick = [this] { addMapping(); };
+    addCcButton.onClick = [this] { addMapping (false); };
     addCcButton.setTooltip ("Map a MIDI CC to a parameter of the sound (changes the sound's value, for all notes)");
+    addMacroButton.onClick = [this] { addMapping (true); };
+    addMacroButton.setTooltip ("Map a macro to a parameter of the sound (macros are the knobs at the top of the General tab, and plugin parameters for host automation)");
+    addAndMakeVisible (addMacroButton);
     addAndMakeVisible (addLfoButton);
     addAndMakeVisible (addAdsrButton);
     addAndMakeVisible (addCcButton);
@@ -1255,11 +1272,12 @@ void ModulatorsComponent::addModulator (SourceHelpers::ModulatorType type)
     sendModulator (row);
 }
 
-void ModulatorsComponent::addMapping()
+void ModulatorsComponent::addMapping (bool macro)
 {
     if (currentSoundUUID.isEmpty() || (int) ccRows.size() >= SourceSound::maxMidiCCMappings)
         return;
     MappingRow row (*this);
+    row.setSource (macro);
     row.uuid = juce::Uuid().toString();
     row.target.setSelectedItemIndex (juce::jmax (0, row.parameterNames.indexOf ("filterCutoff")), juce::dontSendNotification);
     sendMapping (row);
@@ -1271,7 +1289,7 @@ void ModulatorsComponent::sendMapping (MappingRow& row)
         return;
     const auto parameterName = row.parameterNames[juce::jmax (0, row.target.getSelectedItemIndex())];
     actions.send (ACTION_ADD_OR_UPDATE_CC_MAPPING, {
-            currentSoundUUID, row.uuid, juce::String ((int) row.ccNumber.slider.getValue()), parameterName,
+            currentSoundUUID, row.uuid, juce::String (row.getMappingNumber()), parameterName,
             juce::String (row.minRange.slider.getValue()), juce::String (row.maxRange.slider.getValue()) });
 }
 
@@ -1360,6 +1378,7 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
     for (auto* button : getAddButtons())
         button->setEnabled (canAddModulators);
     addCcButton.setEnabled (soundUUID.isNotEmpty() && (int) ccRows.size() < SourceSound::maxMidiCCMappings);
+    addMacroButton.setEnabled (addCcButton.isEnabled());
     if (needsRebuild)
         resized();
 }
@@ -1409,7 +1428,10 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
 void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTree& state)
 {
     const juce::String parameterName = state.getProperty (SourceIDs::parameterName).toString();
-    row.scope.setMessage ("CC " + state.getProperty (SourceIDs::ccNumber, 1).toString() + " sets the sound's value (all notes)", false);
+    const int number = state.getProperty (SourceIDs::ccNumber, 1);
+    const bool macro = number >= MACRO_CC_NUMBER_OFFSET;
+    row.scope.setMessage ((macro ? "Macro " + juce::String (number - MACRO_CC_NUMBER_OFFSET + 1) : "CC " + juce::String (number))
+                          + " sets the sound's value (all notes)", false);
     row.scope.setRange ((float) state.getProperty (SourceIDs::minRange, 0.0f), (float) state.getProperty (SourceIDs::maxRange, 1.0f));
     if (row.isBeingEdited())
         return;
@@ -1418,7 +1440,8 @@ void ModulatorsComponent::updateMappingRow (MappingRow& row, const juce::ValueTr
     row.maxRange.slider.setValue ((float) state.getProperty (SourceIDs::maxRange, 1.0f), juce::dontSendNotification);
     row.updateRangeText();
     row.scope.repaint();
-    row.ccNumber.slider.setValue ((int) state.getProperty (SourceIDs::ccNumber, 1), juce::dontSendNotification);
+    row.setSource (macro);
+    row.ccNumber.slider.setValue (macro ? number - MACRO_CC_NUMBER_OFFSET + 1 : number, juce::dontSendNotification);
 }
 
 void ModulatorsComponent::updateScopes (SourceSampler& sampler)
@@ -1434,7 +1457,7 @@ void ModulatorsComponent::updateScopes (SourceSampler& sampler)
         {
             for (auto* row : ccRows)
             {
-                const float ccValue = sound->getLastCcValue ((int) row->ccNumber.slider.getValue());
+                const float ccValue = sound->getLastCcValue (row->getMappingNumber());
                 if (ccValue >= 0.0f)
                     row->scope.addValues (0, 0, { juce::jmap (ccValue, (float) row->minRange.slider.getValue(), (float) row->maxRange.slider.getValue()) },
                                           SourceSamplerVoice::modulatorHistoryRate, now);
@@ -1526,8 +1549,8 @@ void ModulatorsComponent::paint (juce::Graphics& g)
                 modulatorRows.empty() ? "LFOs, envelopes, steps and per-note signals that modulate the sound's parameters"
                                       : "Output = min..max, added to the parameter (per note); 0 = no modulation",
                 juce::String ((int) modulatorRows.size()) + " / " + juce::String (SourceSound::maxModulators));
-    drawHeader (juce::Rectangle<int> (0, ccSectionY, getWidth(), 24), "MIDI CC",
-                "A MIDI CC sets the value of a parameter of the sound (all notes, saved in the preset)",
+    drawHeader (juce::Rectangle<int> (0, ccSectionY, getWidth(), 24), "MIDI CC and macros",
+                "A MIDI CC or a macro sets the value of a parameter of the sound (all notes, saved in the preset)",
                 juce::String ((int) ccRows.size()) + " / " + juce::String (SourceSound::maxMidiCCMappings));
 }
 
@@ -1564,6 +1587,7 @@ void ModulatorsComponent::resized()
     }
     b.removeFromTop (4);
     addCcButton.setBounds (b.getX(), b.getY(), width, 22);
+    addMacroButton.setBounds (b.getX() + width + 6, b.getY(), width, 22);
     repaint();
 }
 
@@ -1779,8 +1803,15 @@ void SoundEditorComponent::setSound (const juce::String& newSoundUUID)
     resized();
 }
 
+juce::String SoundEditorComponent::getParameterDisplayName (const juce::String& parameterName)
+{
+    return getDisplayNameForParameter (parameterName);
+}
+
 void SoundEditorComponent::parameterChanged (const SoundParameterInfo& info, float value)
 {
+    if (onParameterEdited != nullptr)
+        onParameterEdited (soundUUID, info.name);
     // An empty sound UUID means "all sounds"
     if (info.isInt)
         actions.send (ACTION_SET_SOUND_PARAMETER_INT, { soundUUID, info.name, juce::String (juce::roundToInt (value)) });

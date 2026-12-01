@@ -12,6 +12,7 @@
 #include "TestUtils.h"
 #include "SourceSampler.h"
 #include "SourceSystemStats.h"
+#include "UI/MacrosStrip.h"
 #include <thread>
 
 
@@ -351,6 +352,79 @@ public:
             f.process (cc);
             expectEquals ((float) sound.getProperty (SourceIDs::pan), SourceDefaults::pan, "Should not be applied in the audio thread");
             expect (TestUtils::runMessageLoopUntil ([&] { return (float) sound.getProperty (SourceIDs::pan) == 1.0f; }, 1000), "CC mapping not applied");
+        }
+
+        beginTest ("Macros set the parameters they are mapped to; host values are applied in the message thread");
+        {
+            Fixture f;
+            auto sound = f.addLocalSound ("a", 440.0);
+            const auto uuid = sound.getProperty (SourceIDs::uuid).toString();
+            // Macro 3: "CC number" 128 + 2
+            f.send (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET + 2), "pan", "0.0", "1.0" });
+            f.send (ACTION_SET_MACRO_VALUE, { "3", "1.0" });
+            expectEquals ((float) sound.getProperty (SourceIDs::pan), 1.0f, "Macro applied");
+            expectEquals (f.sampler.getMacroValue (2), 1.0f);
+            f.send (ACTION_SET_MACRO_VALUE, { "1", "0.0" });  // Another macro: no mapping
+            expectEquals ((float) sound.getProperty (SourceIDs::pan), 1.0f);
+
+            // The notification for the plugin parameter
+            int notifiedIndex = -1;
+            float notifiedValue = -1.0f;
+            f.sampler.onMacroValueChanged = [&] (int index, float value) { notifiedIndex = index; notifiedValue = value; };
+            f.send (ACTION_SET_MACRO_VALUE, { "3", "0.5" });
+            expectEquals (notifiedIndex, 2);
+            expectEquals (notifiedValue, 0.5f);
+
+            // From the host (any thread): applied by the message thread, without notifying the host back
+            notifiedIndex = -1;
+            std::thread ([&] { f.sampler.setMacroValueFromHost (2, 0.0f); }).join();
+            // (pan goes from -1 to 1: macro 0.5 is pan 0, macro 0 is pan -1)
+            expectEquals ((float) sound.getProperty (SourceIDs::pan), 0.0f, "Not applied in the calling thread");
+            expect (TestUtils::runMessageLoopUntil ([&] { return (float) sound.getProperty (SourceIDs::pan) == -1.0f; }, 1000), "Host value not applied");
+            expectEquals (notifiedIndex, -1, "The host is not notified of its own changes");
+            f.sampler.onMacroValueChanged = nullptr;
+
+            // Names and values are saved in the preset
+            f.send (ACTION_SET_MACRO_NAME, { "3", "Pan" });
+            expectEquals (f.sampler.getMacroName (2), juce::String ("Pan"));
+            f.send (ACTION_SAVE_PRESET, { "Macros", "44" });
+            f.send (ACTION_LOAD_PRESET, { "45" });
+            expectEquals (f.sampler.getMacroValue (2), 0.0f);
+            expectEquals (f.sampler.getMacroName (2), juce::String(), "New preset: no names");
+            f.send (ACTION_SET_MACRO_VALUE, { "3", "0.25" });
+            f.send (ACTION_LOAD_PRESET, { "44" });
+            expectEquals (f.sampler.getMacroName (2), juce::String ("Pan"));
+            expectEquals (f.sampler.getMacroValue (2), 0.0f);
+        }
+
+        beginTest ("Macro learn mode maps the edited parameters, and says when one can't be mapped");
+        {
+            Fixture f;
+            auto first = f.addLocalSound ("a", 440.0);
+            auto second = f.addLocalSound ("b", 220.0);
+            SourceActionSender sender;
+            sender.sendMessage = [&f] (const juce::String& message) { f.sampler.actionListenerCallback (message); };
+            MacrosStrip strip (f.sampler, sender);
+            auto numMacroMappings = [] (const juce::ValueTree& sound, int macroIndex)
+            {
+                int n = 0;
+                for (const auto& child : sound)
+                    n += child.hasType (SourceIDs::MIDI_CC_MAPPING) && (int) child.getProperty (SourceIDs::ccNumber) == MACRO_CC_NUMBER_OFFSET + macroIndex ? 1 : 0;
+                return n;
+            };
+            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "filterCutoff");
+            expectEquals (numMacroMappings (first, 1), 0, "Not learning");
+            strip.startLearning (1);
+            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "filterCutoff");
+            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "filterCutoff");  // Dragging: once
+            expectEquals (numMacroMappings (first, 1), 1);
+            expectEquals (numMacroMappings (second, 1), 0, "Only the edited sound");
+            strip.parameterEdited ({}, "pan");  // All sounds
+            expectEquals (numMacroMappings (first, 1), 2);
+            expectEquals (numMacroMappings (second, 1), 1);
+            strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "attack");
+            expectEquals (numMacroMappings (first, 1), 2, "Attack can't be mapped");
+            expect (strip.getHintText().contains ("can't be assigned to a macro"), strip.getHintText());
         }
 
         beginTest ("MPE settings are applied and persisted");

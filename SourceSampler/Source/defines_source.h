@@ -162,6 +162,13 @@
 // MIDI CC mapping actions
 #define ACTION_ADD_OR_UPDATE_CC_MAPPING "/add_or_update_cc_mapping"
 #define ACTION_REMOVE_CC_MAPPING "/remove_cc_mapping"
+#define ACTION_SET_MACRO_VALUE "/set_macro_value"
+#define ACTION_SET_MACRO_NAME "/set_macro_name"
+
+// Macros: 12 values (0..1, also host-automatable plugin parameters) mapped to sound parameters with the MIDI CC
+// mappings, using "CC numbers" from 128 (macro 1) to 139 (macro 12)
+#define NUM_MACROS 12
+#define MACRO_CC_NUMBER_OFFSET 128
 
 // MPE actions
 #define ACTION_SET_MPE_SETTINGS "/set_mpe_settings"  // enabled (0/1);perNotePitchBendRange (semitones)
@@ -390,6 +397,8 @@ DECLARE_ID (reverbWidth)
 DECLARE_ID (reverbFreezeMode)
 
 DECLARE_ID (ccNumber)
+DECLARE_ID (macroValues)  // Preset: the values of the macros (comma-separated)
+DECLARE_ID (macroNames)   // Preset: the names given to the macros ("|"-separated, empty: automatic)
 DECLARE_ID (parameterName)
 DECLARE_ID (minRange)
 DECLARE_ID (maxRange)

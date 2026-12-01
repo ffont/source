@@ -23,7 +23,8 @@
 //==============================================================================
 /**
 */
-class SourceSamplerAudioProcessor  : public juce::AudioProcessor
+class SourceSamplerAudioProcessor  : public juce::AudioProcessor,
+                                     private juce::AudioProcessorParameter::Listener
 {
 public:
     //==============================================================================
@@ -78,6 +79,11 @@ public:
     #endif
 
 private:
+    // The macros as plugin parameters ("Macro 1" to "Macro 12", 0 to 1), for host automation. Changes from the host
+    // are passed to the sampler (any thread), changes from the sampler update them (message thread).
+    std::array<juce::AudioParameterFloat*, NUM_MACROS> macroParameters {};
+    void parameterValueChanged (int parameterIndex, float newValue) override;
+    void parameterGestureChanged (int, bool) override {}
 
     //==============================================================================
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SourceSamplerAudioProcessor)

@@ -1,0 +1,84 @@
+/*
+  ==============================================================================
+
+    MacrosStrip.h
+
+    The 12 macros, at the top of the General tab: a knob per macro with its
+    name, in the colour of the sound it controls (with the sound's number at
+    the top right; several sounds: a dot of each colour). Macros are values from 0 to 1, also exposed as plugin parameters for
+    host automation ("Macro 1" to "Macro 12"), that set the sound parameters
+    they are mapped to (in the sound editor's mappings, like MIDI CCs).
+
+    - Turn a knob to change the macro (/set_macro_value).
+    - The name is automatic (the parameter it controls and in how many sounds)
+      unless one is given: double-click it to rename it (empty: automatic).
+    - Learn: turn on "Learn", choose a macro, then move parameters of the
+      sound editor: each one is mapped to the macro (for the shown sound, or for
+      all the sounds when "All sounds" is selected). Only the parameters that
+      MIDI CCs can set can be mapped (start, end, loop start and end, playhead,
+      freeze speed, cutoff, resonance, gain, pan, pitch): others show a message.
+
+  ==============================================================================
+*/
+
+#pragma once
+
+#include <JuceHeader.h>
+#include "SourceLookAndFeel.h"
+#include "TouchSafeSlider.h"
+
+class SourceSampler;
+
+
+class MacrosStrip : public juce::Component
+{
+public:
+    MacrosStrip (SourceSampler& samplerToUse, SourceActionSender actionSender);
+    ~MacrosStrip() override;
+
+    /** Reads the values, names and mappings of the macros (call it periodically: host automation changes them). */
+    void update();
+
+    /** Turns learn mode on with the given macro (debugging and tests). */
+    void startLearning (int macroIndex) { learnButton.setToggleState (true, juce::dontSendNotification); setLearningMacro (macroIndex); }
+    /** The macro being learnt (-1 if none). */
+    int getLearningMacro() const { return learnButton.getToggleState() ? learningMacro : -1; }
+    /** Learn mode: maps a parameter edited in the sound editor (sound UUID, empty for all sounds) to the macro. */
+    void parameterEdited (const juce::String& soundUUID, const juce::String& parameterName);
+
+    /** The text of the learn hint (or message), e.g. for tests. */
+    juce::String getHintText() const { return hintLabel.getText(); }
+
+    /** The display name of a sound parameter (as in the sound editor). */
+    std::function<juce::String (const juce::String&)> getParameterDisplayName;
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+
+    static constexpr int preferredHeight = 70;
+
+private:
+    class MacroCell;
+    /** What a macro is mapped to: its automatic name and the sounds (indexes in the preset). */
+    struct MacroInfo
+    {
+        juce::String automaticName;
+        std::vector<int> soundIndexes;
+        bool mapped = false;
+    };
+    MacroInfo getMacroInfo (int macroIndex) const;
+    juce::String getAutomaticName (int macroIndex) const { return getMacroInfo (macroIndex).automaticName; }
+    void setLearningMacro (int macroIndex);
+
+    SourceSampler& sampler;
+    SourceActionSender actions;
+    juce::OwnedArray<MacroCell> cells;
+    juce::TextButton learnButton { "Learn" };
+    juce::Label hintLabel;
+    int learningMacro = 0;
+    std::set<juce::String> learntMappings;  // "<sound uuid>/<parameter>" mapped in this learn session
+    juce::String learnMessage;  // E.g. a parameter that can't be mapped
+    double learnMessageTime = 0.0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MacrosStrip)
+};

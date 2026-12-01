@@ -27,6 +27,8 @@ SourceSampler::SourceSampler(juce::File baseDataLocation):
     serverInterface ([this]{return getGlobalContext();})
 {
     weakThis = this;
+    for (auto& value : macroValuesFromHost)
+        value.store (-1.0f);
     
     DBG("Creating needed directories");
     createDirectories(SOURCE_APP_DIRECTORY_NAME, baseDataLocation);
@@ -589,6 +591,11 @@ void SourceSampler::loadPresetFromStateInformation (juce::ValueTree _state)
     setGlobalMidiInChannel(globalMidiInChannel);
     presetLoadingDepth -= 1;
     presetModified = false;
+
+    // The plugin parameters of the macros follow the loaded preset
+    if (onMacroValueChanged != nullptr)
+        for (int i = 0; i < NUM_MACROS; ++i)
+            onMacroValueChanged (i, getMacroValue (i));
 }
 
 const juce::Array<juce::Identifier>& SourceSampler::getFreesoundAccountProperties()
@@ -712,8 +719,61 @@ void SourceSampler::addMidiFromEditor (const juce::MidiMessage& message)
     midiFromEditor.addEvent(message, 0);
 }
 
+float SourceSampler::getMacroValue (int macroIndex) const
+{
+    const auto values = juce::StringArray::fromTokens (state.getChildWithName (SourceIDs::PRESET).getProperty (SourceIDs::macroValues).toString(), ",", "");
+    return juce::isPositiveAndBelow (macroIndex, values.size()) ? juce::jlimit (0.0f, 1.0f, values[macroIndex].getFloatValue()) : 0.0f;
+}
+
+juce::String SourceSampler::getMacroName (int macroIndex) const
+{
+    const auto names = juce::StringArray::fromTokens (state.getChildWithName (SourceIDs::PRESET).getProperty (SourceIDs::macroNames).toString(), "|", "");
+    return juce::isPositiveAndBelow (macroIndex, names.size()) ? names[macroIndex] : juce::String();
+}
+
+void SourceSampler::setMacroValue (int macroIndex, float value, bool notifyHost)
+{
+    if (! juce::isPositiveAndBelow (macroIndex, NUM_MACROS))
+        return;
+    value = juce::jlimit (0.0f, 1.0f, value);
+    auto preset = state.getChildWithName (SourceIDs::PRESET);
+    juce::StringArray values;
+    for (int i = 0; i < NUM_MACROS; ++i)
+        values.add (i == macroIndex ? juce::String (value, 4) : juce::String (getMacroValue (i), 4));
+    preset.setProperty (SourceIDs::macroValues, values.joinIntoString (","), nullptr);
+    if (sounds != nullptr)
+        for (auto* sound : sounds->objects)
+            sound->applyMacroValue (macroIndex, value);
+    if (notifyHost && onMacroValueChanged != nullptr)
+        onMacroValueChanged (macroIndex, value);
+}
+
+void SourceSampler::setMacroName (int macroIndex, const juce::String& name)
+{
+    if (! juce::isPositiveAndBelow (macroIndex, NUM_MACROS))
+        return;
+    juce::StringArray names;
+    for (int i = 0; i < NUM_MACROS; ++i)
+        names.add (i == macroIndex ? name.removeCharacters ("|").trim() : getMacroName (i));
+    state.getChildWithName (SourceIDs::PRESET).setProperty (SourceIDs::macroNames, names.joinIntoString ("|"), nullptr);
+}
+
+void SourceSampler::setMacroValueFromHost (int macroIndex, float value)
+{
+    if (juce::isPositiveAndBelow (macroIndex, NUM_MACROS))
+        macroValuesFromHost[(size_t) macroIndex].store (juce::jlimit (0.0f, 1.0f, value));
+}
+
 void SourceSampler::processPendingControlEvents()
 {
+    // Macro values from the plugin parameters (host automation)
+    for (int i = 0; i < NUM_MACROS; ++i)
+    {
+        const float value = macroValuesFromHost[(size_t) i].exchange (-1.0f);
+        if (value >= 0.0f && std::abs (value - getMacroValue (i)) > 1.0e-4f)
+            setMacroValue (i, value, false);
+    }
+
     sampler.processPendingControlEvents([this](const SourceSamplerSynthesiser::ControlEvent& event){
         if (event.type == SourceSamplerSynthesiser::ControlEvent::Type::controller){
             if (sounds != nullptr){
@@ -1430,6 +1490,13 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
         if (sound != nullptr){
             sound->addOrEditMidiMapping(uuid, ccNumber, parameterName, minRange, maxRange);
         }
+    }
+    else if (actionName == ACTION_SET_MACRO_VALUE){
+        // Macro number from 1 to 16, value from 0 to 1
+        setMacroValue(parameters[0].getIntValue() - 1, parameters[1].getFloatValue());
+    }
+    else if (actionName == ACTION_SET_MACRO_NAME){
+        setMacroName(parameters[0].getIntValue() - 1, parameters[1]);
     }
     else if (actionName == ACTION_REMOVE_CC_MAPPING){
         juce::String soundUUID = parameters[0];

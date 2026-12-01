@@ -20,6 +20,7 @@
 #include "KeyboardMappingEditor.h"
 #include "SoundListComponent.h"
 #include "SoundEditorComponent.h"
+#include "MacrosStrip.h"
 #include "FxPanel.h"
 #include "SearchPanel.h"
 #include "AcousticFilterComponent.h"
@@ -188,6 +189,7 @@ private:
     // Sounds
     SoundListComponent soundList;
     SoundEditorComponent soundEditor;
+    MacrosStrip macrosStrip;  // At the top of the General tab
 
     // Other tabs
     SearchPanel searchPanel;

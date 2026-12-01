@@ -1075,12 +1075,24 @@ void SourceSound::applyMidiCCModulations(int channel, int number, int value) {
         // Check with sound channel
         appliesToChannel = soundMidiChannel == channel;
     }
-    if (appliesToChannel){
-        if (number >= 0 && number < 128)
-            lastCcValues[(size_t)number] = (float)value / 127.0f;
+    if (appliesToChannel && number >= 0 && number < 128)
+        applyMappingsValue(number, (float)value / 127.0f);
+};
+
+void SourceSound::applyMacroValue(int macroIndex, float value) {
+    // NOTE: this modifies the state so it must be called from the message thread
+    if (macroIndex < 0 || macroIndex >= NUM_MACROS)
+        return;
+    const juce::ScopedLock sl (midiMappingCreateDeleteLock);
+    applyMappingsValue(MACRO_CC_NUMBER_OFFSET + macroIndex, juce::jlimit(0.0f, 1.0f, value));
+}
+
+void SourceSound::applyMappingsValue(int number, float normInputValue) {
+    // The mappings of a CC (or macro) number, with its value from 0 to 1 (the lock is held by the caller)
+    {
+        lastCcValues[(size_t)number] = normInputValue;
         std::vector<MidiCCMapping*> mappings = getMidiMappingsForCcNumber(number);
         for (int i=0; i<mappings.size(); i++){
-            float normInputValue = (float)value/127.0;  // This goes from 0 to 1
             float value = juce::jmap(normInputValue, mappings[i]->minRange.get(), mappings[i]->maxRange.get());
             // Normalised value of the parameter (on a logarithmic scale for octave scale parameters, like the cutoff)
             const juce::String parameterName = mappings[i]->parameterName.get();

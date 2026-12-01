@@ -271,6 +271,18 @@ public:
     static const juce::Array<juce::Identifier>& getFreesoundAccountProperties();
     /** Sets the tokens and the username as a successful login does (message thread; also used by the tests). */
     void setFreesoundLogin (const FreesoundAuth::Tokens& tokens, const juce::String& username);
+    // Macros (message thread unless noted): NUM_MACROS (12) values from 0 to 1 that set the sound parameters they are mapped to
+    // (MIDI CC mappings with "CC numbers" from MACRO_CC_NUMBER_OFFSET), saved in the preset with their names
+    float getMacroValue (int macroIndex) const;
+    juce::String getMacroName (int macroIndex) const;  // Empty: automatic name (from the mappings, see the UI)
+    /** Sets a macro's value and applies it to its mappings; notifyHost: also update the plugin parameter. */
+    void setMacroValue (int macroIndex, float value, bool notifyHost = true);
+    void setMacroName (int macroIndex, const juce::String& name);
+    /** From the plugin parameters (any thread): applied on the message thread (if the value changed). */
+    void setMacroValueFromHost (int macroIndex, float value);
+    /** Called when a macro's value changes from the sampler (UI, actions, preset loads), to update the plugin parameter. */
+    std::function<void (int macroIndex, float value)> onMacroValueChanged;
+
     bool isQueryingSounds() const noexcept { return isQuerying.load(); }
     int getLastReceivedMidiNote() const noexcept { return lastReceivedMIDINoteNumber.load(); }
     int getLastReceivedMidiCC() const noexcept { return lastReceivedMIDIControllerNumber.load(); }
@@ -408,6 +420,7 @@ private:
     // MIDI CC mappings and program changes received in the audio thread are applied here (message thread)
     void processPendingControlEvents();
     juce::TimedCallback controlEventsTimer { [this] { processPendingControlEvents(); } };
+    std::array<std::atomic<float>, NUM_MACROS> macroValuesFromHost;  // -1: nothing pending
     
     // Other
     juce::CriticalSection soundDeleteLock;

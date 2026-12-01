@@ -53,10 +53,39 @@ SourceSamplerAudioProcessor::SourceSamplerAudioProcessor()
     #if INCLUDE_SEQUENCER
     sequencerCombinedBuffer.ensureSize(512 * 10);
     #endif
+
+    // Macros as plugin parameters (always the same 16, whatever the sounds: they are mapped to sound parameters in
+    // the preset)
+    for (int i = 0; i < NUM_MACROS; ++i)
+    {
+        auto parameter = std::make_unique<juce::AudioParameterFloat> (juce::ParameterID ("macro" + juce::String (i + 1), 1),
+                                                                      "Macro " + juce::String (i + 1), 0.0f, 1.0f, source.getMacroValue (i));
+        macroParameters[(size_t) i] = parameter.get();
+        parameter->addListener (this);
+        addParameter (parameter.release());
+    }
+    source.onMacroValueChanged = [this] (int macroIndex, float value)
+    {
+        auto* parameter = macroParameters[(size_t) macroIndex];
+        if (parameter != nullptr && std::abs (parameter->get() - value) > 1.0e-4f)
+            parameter->setValueNotifyingHost (value);
+    };
+}
+
+void SourceSamplerAudioProcessor::parameterValueChanged (int parameterIndex, float newValue)
+{
+    // Any thread (often the audio thread): the sampler applies it on the message thread
+    for (int i = 0; i < NUM_MACROS; ++i)
+        if (macroParameters[(size_t) i] != nullptr && macroParameters[(size_t) i]->getParameterIndex() == parameterIndex)
+            source.setMacroValueFromHost (i, newValue);
 }
 
 SourceSamplerAudioProcessor::~SourceSamplerAudioProcessor()
 {
+    source.onMacroValueChanged = nullptr;
+    for (auto* parameter : macroParameters)
+        if (parameter != nullptr)
+            parameter->removeListener (this);
 }
 
 

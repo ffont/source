@@ -237,7 +237,9 @@ public:
     void removeMidiMapping(juce::String uuid);
     void applyMidiCCModulations(int channel, int number, int value);
     /** Last value (0..1) received for a CC number on this sound's channel, or -1 if none was received (message thread). */
-    float getLastCcValue(int ccNumber) const { return ccNumber >= 0 && ccNumber < 128 ? lastCcValues[(size_t)ccNumber] : -1.0f; }
+    float getLastCcValue(int ccNumber) const { return ccNumber >= 0 && ccNumber < (int)lastCcValues.size() ? lastCcValues[(size_t)ccNumber] : -1.0f; }
+    /** Applies a macro's value (0..1) to the mappings of the macro (message thread). */
+    void applyMacroValue(int macroIndex, float value);
     
     // ------------------------------------------------------------------------------------------------
     // Modulators: internal signals (LFO, ADSR) that modulate a sound parameter independently for each voice (see
@@ -412,8 +414,10 @@ private:
     double scheduledForDeletionTime = 0.0;
     juce::CriticalSection samplerSoundCreateDeleteLock;
     juce::CriticalSection midiMappingCreateDeleteLock;
-    std::array<float, 128> lastCcValues = makeNoCcValues();
-    static std::array<float, 128> makeNoCcValues() { std::array<float, 128> values; values.fill(-1.0f); return values; }
+    // Last values of the CCs (0..127) and macros (128..143), -1 if none received
+    std::array<float, MACRO_CC_NUMBER_OFFSET + NUM_MACROS> lastCcValues = makeNoCcValues();
+    static std::array<float, MACRO_CC_NUMBER_OFFSET + NUM_MACROS> makeNoCcValues() { std::array<float, MACRO_CC_NUMBER_OFFSET + NUM_MACROS> values; values.fill(-1.0f); return values; }
+    void applyMappingsValue(int ccNumber, float normalisedValue);
     Modulators modulators;
     int numModulators = 0;
     std::atomic<int> numModulatorsAtomic { 0 };

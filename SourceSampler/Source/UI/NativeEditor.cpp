@@ -198,6 +198,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
       actions { [this] (const juce::String& message) { sourceSampler.actionListenerCallback (message); } },
       soundList (actions),
       soundEditor (p.source, actions),
+      macrosStrip (p.source, actions),
       searchPanel (p.source.freesoundSearch, actions, [this] { return getPresetState(); }),
       fxPanel (actions),
       keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
@@ -388,6 +389,10 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     };
     content.addAndMakeVisible (soundList);
     content.addAndMakeVisible (soundEditor);
+    // Macros (learn mode: the parameters edited in the sound editor are mapped to the chosen macro)
+    macrosStrip.getParameterDisplayName = [] (const juce::String& name) { return SoundEditorComponent::getParameterDisplayName (name); };
+    soundEditor.onParameterEdited = [this] (const juce::String& uuid, const juce::String& name) { macrosStrip.parameterEdited (uuid, name); };
+    content.addAndMakeVisible (macrosStrip);
 
     // Keyboard
     keyboard.setAvailableRange (0, 127);  // All MIDI notes (sounds can be mapped to any of them)
@@ -434,6 +439,35 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
         {
             if (safe != nullptr)
                 safe->sendAction (ACTION_LOAD_PRESET, { debugPreset });
+        });
+    //  SOURCE_DEBUG_MACROS=1               maps macros (1: cutoff of all sounds, 2: pan and 3: pitch of the first sound),
+    //                                      sets some values and turns learn mode on with macro 4
+    //                                      (=2: and tries to map the attack, which can't be mapped)
+    const auto debugMacros = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MACROS", {});
+    if (debugMacros == "1" || debugMacros == "2")
+        juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<SourceNativeEditor> (this), debugMacros]
+        {
+            if (safe == nullptr)
+                return;
+            int index = 0;
+            for (const auto& sound : safe->getPresetState())
+            {
+                if (! sound.hasType (SourceIDs::SOUND))
+                    continue;
+                const auto uuid = sound.getProperty (SourceIDs::uuid).toString();
+                safe->sendAction (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET), "filterCutoff", "0.2", "1" });
+                if (index++ == 0)
+                {
+                    safe->sendAction (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET + 1), "pan", "0", "1" });
+                    safe->sendAction (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET + 2), "pitch", "0.4", "0.6" });
+                }
+            }
+            safe->sendAction (ACTION_SET_MACRO_VALUE, { "1", "0.7" });
+            safe->sendAction (ACTION_SET_MACRO_VALUE, { "2", "0.3" });
+            safe->sendAction (ACTION_SET_MACRO_NAME, { "3", "Detune" });
+            safe->macrosStrip.startLearning (3);
+            if (debugMacros == "2")
+                safe->macrosStrip.parameterEdited ({}, "attack");
         });
     //  SOURCE_DEBUG_ACTIONS=<a>|<b>|...      runs these action messages (e.g. /set_fx_parameter:fxDelayEnabled;1)
     const auto debugActions = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_ACTIONS", {}), "|", {});
@@ -611,6 +645,7 @@ void SourceNativeEditor::showTab (Tab tab)
     for (auto* c : std::initializer_list<juce::Component*> { &querySoundsCard, &soundList, &soundEditor })
         c->setVisible (general);
     searchPanel.setVisible (tab == Tab::search);
+    macrosStrip.setVisible (general);
     fxPanel.setVisible (tab == Tab::fx);
     generalTabButton.setToggleState (general, juce::dontSendNotification);
     searchTabButton.setToggleState (tab == Tab::search, juce::dontSendNotification);
@@ -762,6 +797,8 @@ void SourceNativeEditor::timerCallback()
             playheads.push_back (voice.playPosition);
     }
     soundList.setActiveVoices (activeVoicesPerSound);
+    if (macrosStrip.isShowing())
+        macrosStrip.update();  // Values can change from host automation
     soundEditor.setPlayheads (playheads);
     soundEditor.updateModulatorScopes();
     levelMeters.setLevels (sourceSampler.getOutputLevels());
@@ -987,6 +1024,9 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     // General tab. Landscape: the quick search card and the list of sounds on the left, the sound editor (full height)
     // on the right. Portrait: the quick search card, then the list of sounds and the sound editor.
     const int gap = 8;
+    // Macros at the top
+    macrosStrip.setBounds (b.removeFromTop (MacrosStrip::preferredHeight));
+    b.removeFromTop (gap);
     juce::Rectangle<int> listArea, editorArea;
     if (portrait)
     {

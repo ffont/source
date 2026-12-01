@@ -216,7 +216,8 @@ else()
         Source/UI/SoundEditorComponent.cpp
         Source/UI/FxPanel.cpp
         Source/UI/SearchPanel.cpp
-        Source/UI/SoundMapComponent.cpp)
+        Source/UI/SoundMapComponent.cpp
+        Source/UI/MacrosStrip.cpp)
     # Title and logo images shown in the header of the native UI
     # (named differently from the legacy Source/BinaryData.h, which would otherwise be found first)
     # (and the Freesound logo shown in the search cards)
@@ -327,6 +328,7 @@ if(SOURCE_BUILD_TESTS)
         Source/UI/SearchPanel.cpp
         Source/UI/SoundListComponent.cpp
         Source/UI/SoundMapComponent.cpp
+        Source/UI/MacrosStrip.cpp
         Tests/SamplerRenderTests.cpp
         Tests/SourceSamplerTests.cpp)
 
