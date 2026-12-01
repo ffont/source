@@ -152,11 +152,11 @@ MacrosStrip::MacrosStrip (SourceSampler& samplerToUse, SourceActionSender action
         update();
     };
     addAndMakeVisible (learnButton);
-    hintLabel.setFont (juce::Font (juce::FontOptions (10.5f)));
+    hintLabel.setFont (juce::Font (juce::FontOptions (10.0f)));
     hintLabel.setColour (juce::Label::textColourId, SourceColours::warning);
     hintLabel.setJustificationType (juce::Justification::topLeft);
     hintLabel.setBorderSize ({});
-    hintLabel.setMinimumHorizontalScale (1.0f);
+    hintLabel.setMinimumHorizontalScale (0.85f);
     addAndMakeVisible (hintLabel);
     update();
 }
@@ -165,31 +165,32 @@ MacrosStrip::~MacrosStrip() = default;
 
 MacrosStrip::MacroInfo MacrosStrip::getMacroInfo (int macroIndex) const
 {
-    // The parameter it is mapped to and in how many sounds ("Cutoff (3)"), or the number of different parameters
+    // The parameter it is mapped to and in how many sounds ("Cutoff (3)"), or the number of parameters it sets
+    // (counting each sound's: cutoff in two sounds and the pan of one are "3 parameters")
     MacroInfo info;
     std::set<juce::String> parameters;
+    int numMappedParameters = 0;
     int soundIndex = 0;
     for (const auto& sound : sampler.state.getChildWithName (SourceIDs::PRESET))
     {
         if (! sound.hasType (SourceIDs::SOUND))
             continue;
-        bool mapped = false;
+        std::set<juce::String> soundParameters;
         for (const auto& mapping : sound)
-        {
             if (mapping.hasType (SourceIDs::MIDI_CC_MAPPING) && (int) mapping.getProperty (SourceIDs::ccNumber, -1) == MACRO_CC_NUMBER_OFFSET + macroIndex)
-            {
-                parameters.insert (mapping.getProperty (SourceIDs::parameterName).toString());
-                mapped = true;
-            }
-        }
-        if (mapped)
+                soundParameters.insert (mapping.getProperty (SourceIDs::parameterName).toString());
+        parameters.insert (soundParameters.begin(), soundParameters.end());
+        numMappedParameters += (int) soundParameters.size();
+        if (! soundParameters.empty())
             info.soundIndexes.push_back (soundIndex);
         soundIndex += 1;
     }
     info.mapped = ! parameters.empty();
     const int numSounds = (int) info.soundIndexes.size();
-    if (parameters.size() != 1)
-        info.automaticName = "Macro " + juce::String (macroIndex + 1);  // Not mapped, or mapped to several parameters
+    if (parameters.empty())
+        info.automaticName = "Macro " + juce::String (macroIndex + 1);
+    else if (parameters.size() > 1)
+        info.automaticName = juce::String (numMappedParameters) + " parameters";
     else
     {
         const auto name = getParameterDisplayName != nullptr ? getParameterDisplayName (*parameters.begin()) : *parameters.begin();
@@ -289,11 +290,11 @@ void MacrosStrip::paint (juce::Graphics& g)
 void MacrosStrip::resized()
 {
     auto b = getLocalBounds().reduced (8, 4);
-    // Title and "Learn" on the first line, the learn hint (two lines) below
-    auto left = b.removeFromLeft (124);
-    auto top = left.removeFromTop (22);
-    learnButton.setBounds (top.removeFromRight (58).withTrimmedTop (2));
-    left.removeFromTop (4);
+    // Title, "Learn" below it and the learn hint (two lines) below that
+    auto left = b.removeFromLeft (96);
+    left.removeFromTop (22);  // Title (painted)
+    learnButton.setBounds (left.removeFromTop (20).withWidth (58));
+    left.removeFromTop (3);
     hintLabel.setBounds (left.withTrimmedRight (2));
     b.removeFromLeft (4);
     const float cellWidth = (float) b.getWidth() / (float) NUM_MACROS;

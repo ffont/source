@@ -79,7 +79,7 @@ public:
     #endif
 
 private:
-    // The macros as plugin parameters ("Macro 1" to "Macro 12", 0 to 1), for host automation. Changes from the host
+    // The macros as plugin parameters ("Macro 1" to "Macro 16", 0 to 1), for host automation. Changes from the host
     // are passed to the sampler (any thread), changes from the sampler update them (message thread).
     std::array<juce::AudioParameterFloat*, NUM_MACROS> macroParameters {};
     void parameterValueChanged (int parameterIndex, float newValue) override;

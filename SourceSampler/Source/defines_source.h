@@ -166,8 +166,8 @@
 #define ACTION_SET_MACRO_NAME "/set_macro_name"
 
 // Macros: 12 values (0..1, also host-automatable plugin parameters) mapped to sound parameters with the MIDI CC
-// mappings, using "CC numbers" from 128 (macro 1) to 139 (macro 12)
-#define NUM_MACROS 12
+// mappings, using "CC numbers" from 128 (macro 1) to 143 (macro 16)
+#define NUM_MACROS 16
 #define MACRO_CC_NUMBER_OFFSET 128
 
 // MPE actions

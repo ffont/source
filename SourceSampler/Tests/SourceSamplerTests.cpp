@@ -419,9 +419,16 @@ public:
             strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "filterCutoff");  // Dragging: once
             expectEquals (numMacroMappings (first, 1), 1);
             expectEquals (numMacroMappings (second, 1), 0, "Only the edited sound");
+            expectEquals (strip.getAutomaticName (1), juce::String ("filterCutoff"));
             strip.parameterEdited ({}, "pan");  // All sounds
             expectEquals (numMacroMappings (first, 1), 2);
             expectEquals (numMacroMappings (second, 1), 1);
+            expectEquals (strip.getAutomaticName (1), juce::String ("3 parameters"), "The parameters of each sound are counted");
+            strip.startLearning (2);
+            strip.parameterEdited ({}, "pan");
+            expectEquals (strip.getAutomaticName (2), juce::String ("pan (2)"), "One parameter: its name and the number of sounds");
+            expectEquals (strip.getAutomaticName (3), juce::String ("Macro 4"));
+            strip.startLearning (1);
             strip.parameterEdited (first.getProperty (SourceIDs::uuid).toString(), "attack");
             expectEquals (numMacroMappings (first, 1), 2, "Attack can't be mapped");
             expect (strip.getHintText().contains ("can't be assigned to a macro"), strip.getHintText());

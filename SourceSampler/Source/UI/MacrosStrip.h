@@ -3,15 +3,15 @@
 
     MacrosStrip.h
 
-    The 12 macros, at the top of the General tab: a knob per macro with its
+    The 16 macros, at the top of the General tab: a knob per macro with its
     name, in the colour of the sound it controls (with the sound's number at
     the top right; several sounds: a dot of each colour). Macros are values from 0 to 1, also exposed as plugin parameters for
-    host automation ("Macro 1" to "Macro 12"), that set the sound parameters
+    host automation ("Macro 1" to "Macro 16"), that set the sound parameters
     they are mapped to (in the sound editor's mappings, like MIDI CCs).
 
     - Turn a knob to change the macro (/set_macro_value).
     - The name is automatic (the parameter it controls and in how many sounds,
-      or "Macro N" when it controls several parameters) unless one is given: double-click it to rename it (empty: automatic).
+      or how many parameters it sets in all the sounds) unless one is given: double-click it to rename it (empty: automatic).
     - Learn: turn on "Learn", choose a macro, then move parameters of the
       sound editor: each one is mapped to the macro (for the shown sound, or for
       all the sounds when "All sounds" is selected). Only the parameters that
@@ -46,6 +46,10 @@ public:
     /** Learn mode: maps a parameter edited in the sound editor (sound UUID, empty for all sounds) to the macro. */
     void parameterEdited (const juce::String& soundUUID, const juce::String& parameterName);
 
+    /** The name of a macro when it isn't renamed: the parameter it sets and in how many sounds ("Cutoff (3)"), or how
+        many parameters it sets in all the sounds ("3 parameters"), or "Macro N" when it isn't mapped. */
+    juce::String getAutomaticName (int macroIndex) const { return getMacroInfo (macroIndex).automaticName; }
+
     /** The text of the learn hint (or message), e.g. for tests. */
     juce::String getHintText() const { return hintLabel.getText(); }
 
@@ -55,7 +59,7 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
 
-    static constexpr int preferredHeight = 70;
+    static constexpr int preferredHeight = 76;
 
 private:
     class MacroCell;
@@ -67,7 +71,6 @@ private:
         bool mapped = false;
     };
     MacroInfo getMacroInfo (int macroIndex) const;
-    juce::String getAutomaticName (int macroIndex) const { return getMacroInfo (macroIndex).automaticName; }
     void setLearningMacro (int macroIndex);
 
     SourceSampler& sampler;

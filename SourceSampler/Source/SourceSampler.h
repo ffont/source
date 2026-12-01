@@ -271,7 +271,7 @@ public:
     static const juce::Array<juce::Identifier>& getFreesoundAccountProperties();
     /** Sets the tokens and the username as a successful login does (message thread; also used by the tests). */
     void setFreesoundLogin (const FreesoundAuth::Tokens& tokens, const juce::String& username);
-    // Macros (message thread unless noted): NUM_MACROS (12) values from 0 to 1 that set the sound parameters they are mapped to
+    // Macros (message thread unless noted): NUM_MACROS (16) values from 0 to 1 that set the sound parameters they are mapped to
     // (MIDI CC mappings with "CC numbers" from MACRO_CC_NUMBER_OFFSET), saved in the preset with their names
     float getMacroValue (int macroIndex) const;
     juce::String getMacroName (int macroIndex) const;  // Empty: automatic name (from the mappings, see the UI)
