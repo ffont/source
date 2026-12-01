@@ -83,9 +83,12 @@ private:
     std::vector<SoundListItem> items;
     std::map<juce::String, int> activeVoices;
     juce::ListBox listBox { "Sounds", this };
-    juce::TextButton clearAllButton { "Clear all sounds" };
-    IconTextButton recomputeLayoutButton { "Recompute layout...", [] (juce::Graphics& g, juce::Rectangle<float> r) { drawPianoIcon (g, r); } };
-    juce::TextButton copyAttributionButton { "Copy attribution" };
+    // Short texts with icons (so that they fit next to each other)
+    IconTextButton clearAllButton { "Clear", [] (juce::Graphics& g, juce::Rectangle<float> r) { drawTrashIcon (g, r.expanded (0.0f, 2.0f)); } };
+    IconTextButton recomputeLayoutButton { "Layout", [] (juce::Graphics& g, juce::Rectangle<float> r) { drawPianoIcon (g, r); } };
+    IconTextButton replaceAllSimilarButton { "Replace", [] (juce::Graphics& g, juce::Rectangle<float> r) { drawSimilarIcon (g, r.expanded (0.0f, 2.0f)); } };
+    IconTextButton copyAttributionButton { "Attribution", [] (juce::Graphics& g, juce::Rectangle<float> r) { drawCopyIcon (g, r.expanded (0.0f, 2.0f)); } };
+    void replaceAllBySimilarity();
     juce::String editingMappingUUID;
     juce::ValueTree lastPresetState;  // For the attribution
     /** Warning symbol shown next to "Recompute layout" when some sounds are not assigned to any note: its message is

@@ -272,7 +272,7 @@ private:
     IconButton muteButton { "Mute", IconButton::Icon::speaker };
     IconButton playStopButton { "Play", IconButton::Icon::play };
     IconButton mappingButton { "Edit notes", IconButton::Icon::piano };
-    IconButton removeButton { "Remove", IconButton::Icon::remove };
+    IconButton removeButton { "Remove", IconButton::Icon::trash };
 };
 
 
@@ -284,8 +284,12 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
     listBox.selectRow (0);
     addAndMakeVisible (listBox);
 
+    clearAllButton.setTooltip ("Remove all the sounds of the preset");
     clearAllButton.onClick = [this] { actions.send (ACTION_CLEAR_ALL_SOUNDS); };
     addAndMakeVisible (clearAllButton);
+    replaceAllSimilarButton.setTooltip ("Replace every sound from Freesound with a similar one (keeping its settings)");
+    replaceAllSimilarButton.onClick = [this] { replaceAllBySimilarity(); };
+    addAndMakeVisible (replaceAllSimilarButton);
     recomputeLayoutButton.setTooltip ("Map the notes to the sounds again (contiguous ranges, interleaved, or all sounds to all notes)");
     recomputeLayoutButton.onClick = [this] { showRecomputeLayoutMenu(); };
     addAndMakeVisible (recomputeLayoutButton);
@@ -294,11 +298,11 @@ SoundListComponent::SoundListComponent (SourceActionSender actionSender) : actio
     {
         const auto text = SourceHelpers::getAttributionText (lastPresetState);
         juce::SystemClipboard::copyTextToClipboard (text);
-        copyAttributionButton.setButtonText (text.isEmpty() ? "No Freesound sounds" : "Copied!");
+        copyAttributionButton.setButtonText (text.isEmpty() ? "None" : "Copied!");  // "None": no sounds from Freesound
         juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<SoundListComponent> (this)]
         {
             if (safe != nullptr)
-                safe->copyAttributionButton.setButtonText ("Copy attribution");
+                safe->copyAttributionButton.setButtonText ("Attribution");
         });
     };
     addAndMakeVisible (copyAttributionButton);
@@ -342,6 +346,8 @@ void SoundListComponent::updateFromState (const juce::ValueTree& presetState)
                          [] (const SoundListItem& a, const SoundListItem& b) { return a.uuid == b.uuid; });
     items = std::move (newItems);
     emptyLabel.setVisible (items.empty());
+    replaceAllSimilarButton.setEnabled (std::any_of (items.begin(), items.end(), [] (const SoundListItem& item)
+                                                     { return item.fromFreesound && ! item.findingSimilar && ! item.willBeDeleted; }));
 
     // Sounds not assigned to any note (e.g. after editing the notes): a warning next to "Recompute layout" (notes with
     // no sound are fine, e.g. gaps between the sounds)
@@ -448,18 +454,30 @@ void SoundListComponent::showRecomputeLayoutMenu()
                         });
 }
 
+void SoundListComponent::replaceAllBySimilarity()
+{
+    // Each sound from Freesound (not being replaced already) is replaced by a similar one, keeping its settings
+    for (const auto& item : items)
+        if (item.fromFreesound && ! item.findingSimilar && ! item.willBeDeleted)
+            actions.send (ACTION_REPLACE_SOUND_WITH_SIMILAR, { item.uuid });
+}
+
 void SoundListComponent::resized()
 {
     // Buttons at the bottom (and the note mapping warning above them)
     auto b = getLocalBounds();
     auto buttons = b.removeFromBottom (24);
-    clearAllButton.setBounds (buttons.removeFromLeft (108));
-    buttons.removeFromLeft (6);
-    recomputeLayoutButton.setBounds (buttons.removeFromLeft (juce::jmin (152, buttons.getWidth())));
-    buttons.removeFromLeft (4);
-    layoutWarningIcon.setBounds (buttons.removeFromLeft (24));
-    buttons.removeFromLeft (4);
-    copyAttributionButton.setBounds (buttons.removeFromLeft (juce::jmin (118, buttons.getWidth())));
+    // Clear, Replace (all by similarity), Layout (and its warning), Attribution: equal widths in the space available
+    const int gap = 4, warningWidth = 22;
+    const int width = juce::jmin (120, (buttons.getWidth() - 3 * gap - warningWidth - gap) / 4);
+    clearAllButton.setBounds (buttons.removeFromLeft (width));
+    buttons.removeFromLeft (gap);
+    replaceAllSimilarButton.setBounds (buttons.removeFromLeft (width));
+    buttons.removeFromLeft (gap);
+    recomputeLayoutButton.setBounds (buttons.removeFromLeft (width));
+    layoutWarningIcon.setBounds (buttons.removeFromLeft (warningWidth));
+    buttons.removeFromLeft (gap);
+    copyAttributionButton.setBounds (buttons.removeFromLeft (width));
     b.removeFromBottom (6);
     listBox.setBounds (b);
     emptyLabel.setBounds (b.withTrimmedTop (listBox.getRowHeight()).reduced (10));

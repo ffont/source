@@ -286,11 +286,55 @@ inline void drawPianoIcon (juce::Graphics& g, juce::Rectangle<float> bounds)
 }
 
 
+/** A trash can (lid with a handle and a body with stripes), in the current colour within the bounds. */
+inline void drawTrashIcon (juce::Graphics& g, juce::Rectangle<float> bounds)
+{
+    const auto r = bounds.withSizeKeepingCentre (juce::jmin (bounds.getWidth(), bounds.getHeight() * 0.85f), bounds.getHeight());
+    const float stroke = juce::jmax (1.0f, r.getHeight() * 0.1f);
+    g.fillRect (juce::Rectangle<float> (r.getX(), r.getY() + r.getHeight() * 0.12f, r.getWidth(), stroke));         // Lid
+    g.fillRect (juce::Rectangle<float> (r.getWidth() * 0.36f, stroke).withCentre ({ r.getCentreX(), r.getY() + stroke * 0.5f }));  // Handle
+    const auto body = juce::Rectangle<float>::leftTopRightBottom (r.getX() + r.getWidth() * 0.12f, r.getY() + r.getHeight() * 0.3f,
+                                                                  r.getRight() - r.getWidth() * 0.12f, r.getBottom());
+    g.drawRoundedRectangle (body.reduced (stroke * 0.5f), stroke, stroke);
+    for (float fx : { 0.38f, 0.62f })
+        g.fillRect (juce::Rectangle<float> (stroke * 0.8f, body.getHeight() * 0.5f).withCentre ({ body.getX() + body.getWidth() * fx, body.getCentreY() }));
+}
+
+/** Two overlapping sheets (copy), in the current colour within the bounds. */
+inline void drawCopyIcon (juce::Graphics& g, juce::Rectangle<float> bounds)
+{
+    const auto r = bounds.withSizeKeepingCentre (juce::jmin (bounds.getWidth(), bounds.getHeight()), bounds.getHeight());
+    const float stroke = juce::jmax (1.0f, r.getHeight() * 0.1f);
+    const float size = r.getHeight() * 0.72f, offset = r.getHeight() - size;
+    // The sheet behind: only its edges that the front sheet doesn't cover
+    const float x = r.getX() + stroke * 0.5f, y = r.getY() + stroke * 0.5f, s = size - stroke;
+    juce::Path back;
+    back.startNewSubPath (x + s, y + offset);
+    back.lineTo (x + s, y);
+    back.lineTo (x, y);
+    back.lineTo (x, y + s);
+    back.lineTo (x + offset, y + s);
+    g.strokePath (back, juce::PathStrokeType (stroke));
+    g.drawRoundedRectangle (juce::Rectangle<float> (r.getX() + offset, r.getY() + offset, size, size).reduced (stroke * 0.5f), stroke, stroke);
+}
+
+/** Two overlapping circles ("something like this": similar sounds), in the current colour within the bounds. */
+inline void drawSimilarIcon (juce::Graphics& g, juce::Rectangle<float> bounds)
+{
+    juce::Path p;
+    const float r = bounds.getHeight() * 0.42f;
+    const auto c = bounds.getCentre();
+    p.addEllipse (c.x - r * 1.45f, c.y - r, r * 2.0f, r * 2.0f);
+    p.addEllipse (c.x - r * 0.55f, c.y - r, r * 2.0f, r * 2.0f);
+    g.strokePath (p, juce::PathStrokeType (1.4f));
+}
+
+
 /** Small button that draws an icon (play, stop, remove) instead of text. */
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { play, stop, remove, previous, next, retry, speaker, speakerMuted, similar, piano };
+    enum class Icon { play, stop, remove, previous, next, retry, speaker, speakerMuted, similar, piano, trash };
 
     IconButton (const juce::String& name, Icon iconToUse) : juce::Button (name), icon (iconToUse)
     {
@@ -320,6 +364,9 @@ public:
                 break;
             case Icon::piano:
                 drawPianoIcon (g, iconBounds.expanded (iconBounds.getWidth() * 0.25f, 0.0f));
+                break;
+            case Icon::trash:
+                drawTrashIcon (g, iconBounds.expanded (iconBounds.getWidth() * 0.1f));
                 break;
             case Icon::remove:
                 p.addLineSegment ({ iconBounds.getTopLeft(), iconBounds.getBottomRight() }, 1.5f);
@@ -382,15 +429,8 @@ public:
                 break;
             }
             case Icon::similar:
-            {
-                // Two overlapping circles ("something like this")
-                const float r = iconBounds.getHeight() * 0.42f;
-                const auto c = iconBounds.getCentre();
-                p.addEllipse (c.x - r * 1.45f, c.y - r, r * 2.0f, r * 2.0f);
-                p.addEllipse (c.x - r * 0.55f, c.y - r, r * 2.0f, r * 2.0f);
-                g.strokePath (p, juce::PathStrokeType (1.4f));
+                drawSimilarIcon (g, iconBounds);
                 break;
-            }
         }
     }
 
