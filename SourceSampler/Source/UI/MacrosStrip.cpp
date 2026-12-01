@@ -16,6 +16,8 @@ class MacroKnob : public TouchSafeSlider
 {
 public:
     std::function<void()> onShowMappings;
+    /** Any press (also a tap that doesn't move it), e.g. to choose the macro to learn. */
+    std::function<void()> onPress;
 
     void mouseDown (const juce::MouseEvent& e) override
     {
@@ -28,6 +30,8 @@ public:
             return;
         }
         rightClick = false;
+        if (onPress != nullptr)
+            onPress();
         if (e.source.isTouch())
             longPress.start (e.source.getIndex(), e.position);
         TouchSafeSlider::mouseDown (e);
@@ -215,7 +219,7 @@ public:
         {
             owner.actions.send (ACTION_SET_MACRO_VALUE, { juce::String (index + 1), juce::String (knob.getValue(), 4) });
         };
-        knob.onDragStart = [this] { if (owner.learnButton.getToggleState()) owner.setLearningMacro (index); };
+        knob.onPress = [this] { if (owner.learnButton.getToggleState()) owner.setLearningMacro (index); };
         knob.onShowMappings = [this] { owner.showMappings (index); };
         addAndMakeVisible (knob);
 
@@ -261,9 +265,9 @@ public:
     {
         if (isLearning)
         {
-            g.setColour (SourceColours::warning.withAlpha (0.18f));
+            g.setColour (SourceColours::accent.withAlpha (0.18f));  // Green: not a sound's colour
             g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 4.0f);
-            g.setColour (SourceColours::warning);
+            g.setColour (SourceColours::accent);
             g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 4.0f, 1.5f);
         }
         // The number of the macro, small at the top left
@@ -334,7 +338,7 @@ MacrosStrip::MacrosStrip (SourceSampler& samplerToUse, SourceActionSender action
         addAndMakeVisible (cells.add (new MacroCell (*this, i)));
     learnButton.setClickingTogglesState (true);
     learnButton.setTooltip ("Map parameters to a macro: choose a macro, then move parameters of the sound (or of all the sounds)");
-    learnButton.setColour (juce::TextButton::buttonOnColourId, SourceColours::warning.darker (0.2f));
+    learnButton.setColour (juce::TextButton::buttonOnColourId, SourceColours::accent.darker (0.2f));
     learnButton.onClick = [this]
     {
         learntMappings.clear();
@@ -342,7 +346,7 @@ MacrosStrip::MacrosStrip (SourceSampler& samplerToUse, SourceActionSender action
     };
     addAndMakeVisible (learnButton);
     hintLabel.setFont (juce::Font (juce::FontOptions (10.0f)));
-    hintLabel.setColour (juce::Label::textColourId, SourceColours::warning);
+    hintLabel.setColour (juce::Label::textColourId, SourceColours::accent);
     hintLabel.setJustificationType (juce::Justification::topLeft);
     hintLabel.setBorderSize ({});
     hintLabel.setMinimumHorizontalScale (0.85f);
@@ -398,7 +402,7 @@ void MacrosStrip::update()
     }
     // A message (e.g. a parameter that can't be mapped) is shown for a few seconds
     const bool showMessage = learnMessage.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() * 0.001 - learnMessageTime < 4.0;
-    hintLabel.setColour (juce::Label::textColourId, showMessage ? juce::Colour (0xffe07a7a) : SourceColours::warning);
+    hintLabel.setColour (juce::Label::textColourId, showMessage ? juce::Colour (0xffe07a7a) : SourceColours::accent);
     if (learnButton.getToggleState() && showMessage)
         hintLabel.setText (learnMessage, juce::dontSendNotification);
     else if (learnButton.getToggleState())
