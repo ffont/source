@@ -4,8 +4,8 @@
     MacrosStrip.h
 
     The 16 macros, at the top of the General tab: a knob per macro with its
-    name, in the colour of the sound it controls (with the sound's number at
-    the top right; several sounds: a dot of each colour). Macros are values from 0 to 1, also exposed as plugin parameters for
+    name, in the colour of the sound it controls (with a dot of the colour of
+    each sound it controls, piled down the knob's right side). Macros are values from 0 to 1, also exposed as plugin parameters for
     host automation ("Macro 1" to "Macro 16"), that set the sound parameters
     they are mapped to (in the sound editor's mappings, like MIDI CCs).
 

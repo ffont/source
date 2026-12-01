@@ -271,21 +271,9 @@ public:
         g.setFont (juce::Font (juce::FontOptions (9.5f)));
         g.drawText (juce::String (index + 1), getLocalBounds().reduced (4, 2).removeFromTop (11), juce::Justification::topLeft);
 
-        // The sounds it controls, at the top right: the number of the sound in its colour, or a dot per sound
+        // The sounds it controls: a dot per sound (in its colour) at the top right
         auto top = getLocalBounds().reduced (4, 3).removeFromTop (12).toFloat();
-        if (soundIndexes.size() == 1)
-        {
-            const auto text = juce::String (soundIndexes.front() + 1);
-            const juce::Font font (juce::FontOptions (9.5f, juce::Font::bold));
-            const float width = juce::GlyphArrangement::getStringWidth (font, text) + 7.0f;
-            const auto badge = top.removeFromRight (juce::jmax (12.0f, width));
-            g.setColour (SourceColours::voiceColour (soundIndexes.front()));
-            g.fillRoundedRectangle (badge, 3.0f);
-            g.setColour (juce::Colours::black);
-            g.setFont (font);
-            g.drawText (text, badge, juce::Justification::centred, false);
-        }
-        else if (! soundIndexes.empty())
+        if (! soundIndexes.empty())
         {
             // A dot per sound, piled down the right side (as many as fit above the name), then "+N" for the others
             const float dot = 5.0f, dotStep = dot + 1.5f;
