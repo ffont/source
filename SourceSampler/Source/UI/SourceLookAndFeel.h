@@ -27,6 +27,7 @@ namespace SourceColours
     const juce::Colour dimText      { 0xffa0a0a0 };
     const juce::Colour warning      { 0xffe0a040 };
     const juce::Colour allSoundsAccent { 0xffe8749c };  // Pink: the sound editor when "All sounds" is selected
+    const juce::Colour logoPink     { 0xfff2a0a6 };  // The pink of the SOURCE title
 
     /** Colour of a voice (by voice index), shared by all the views that show one signal per voice (modulator scopes,
         envelope graphs, spectra in the filter graph) so that a voice has the same colour everywhere. Distinct hues

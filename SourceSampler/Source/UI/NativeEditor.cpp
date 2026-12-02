@@ -598,7 +598,13 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
             if (safe->soundList.getNumSounds() > 0)
                 safe->soundList.selectSound (safe->soundList.getItems().front().uuid);
             if (safe->currentTab == Tab::search)
+            {
                 safe->searchPanel.selectResult (0, false);
+                //  SOURCE_DEBUG_SEARCH_SELECT=<n> selects the first n results (the buttons for several sounds)
+                const int numSelected = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_SEARCH_SELECT", "0").getIntValue();
+                for (int i = 0; i < numSelected; ++i)
+                    safe->searchPanel.toggleInSelection (i);
+            }
             // SOURCE_DEBUG_SNAPSHOT_SIZE=<width>x<height> renders the editor at that size (e.g. to preview iPad layouts)
             const auto size = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_SNAPSHOT_SIZE", {}), "x", {});
             if (size.size() == 2)

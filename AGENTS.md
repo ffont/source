@@ -64,7 +64,7 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
 
 - Debug standalone hooks (env vars, see `NativeEditor.cpp`): `SOURCE_DEBUG_SNAPSHOT=<png>` renders the editor to a
   PNG (with `_SIZE=WxH`, `_SCALE`, `_DELAY`), `SOURCE_DEBUG_TAB`, `SOURCE_DEBUG_LOAD_PRESET`, `SOURCE_DEBUG_ACTIONS`
-  (run action messages), `SOURCE_DEBUG_ADD_FILE`, `SOURCE_DEBUG_SEARCH`, `SOURCE_DEBUG_SETTINGS_TAB=1`,
+  (run action messages), `SOURCE_DEBUG_ADD_FILE`, `SOURCE_DEBUG_SEARCH` (`SOURCE_DEBUG_SEARCH_SELECT=<n>` selects the first n results), `SOURCE_DEBUG_SETTINGS_TAB=1`,
   `SOURCE_DEBUG_EDIT_NOTES=<n>` (snapshot with the note editor of sound n), `SOURCE_DEBUG_MACROS=1|2` (demo macro mappings and learn mode; 2 also shows the "can't be assigned" message; 3 maps macros to many parameters and sounds), `SOURCE_DEBUG_MACRO_MAPPINGS=<n>` (renders macro n's mappings popup to `<snapshot>-mappings.png`).
   `SOURCE_DEBUG_MODULATION=1` (modulators on the first sound, played: dots at the modulated values on the knobs and sliders; the pan LFO is free running),
   `SOURCE_DEBUG_HIDE=macros,keyboard` (hides those sections, not saved).

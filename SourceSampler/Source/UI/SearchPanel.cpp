@@ -183,6 +183,10 @@ SearchPanel::SearchPanel (FreesoundSearch& s, SourceActionSender actionSender, s
     replacePresetButton.setTooltip ("Remove all the sounds of the preset and add the selected sounds");
     replacePresetButton.onClick = [this] { addSelectionToPreset (true); };
     clearSelectionButton.onClick = [this] { setSelection ({}); };
+    // Adding to the preset is the main action (green, like "Add to preset" of a sound), clearing the selection is pink
+    addSelectionButton.setColour (juce::TextButton::buttonColourId, SourceColours::accent.darker (0.3f));
+    replacePresetButton.setColour (juce::TextButton::buttonColourId, SourceColours::accent.darker (0.3f));
+    clearSelectionButton.setColour (juce::TextButton::buttonColourId, SourceColours::logoPink.darker (0.3f));
     for (auto* b : { &addSelectionButton, &replacePresetButton, &clearSelectionButton })
         selectedCard.addChildComponent (b);
     randomSelectButton.setTooltip ("Select this number of random sounds from the results");
