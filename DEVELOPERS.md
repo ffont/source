@@ -286,7 +286,7 @@ Files are named with the **number of the preset as the filename** (e.g. `10.xml`
 and no file exists with that preset number, it will create a new empty preset.
 
 The preset file structure follows a similar structure to that of the class diagram, with the root `PRESET` element containing
-an indefinite number of `SOUND` elements which can also contain any number of `SOUND_SAMPLE` and `MIDI_CC_MAPPING` elements.
+an indefinite number of `SOUND` elements which can also contain any number of `SOUND_SAMPLE` and `MIDI_CC_MAPPING` elements (and `FX_MACRO_MAPPING` elements: macros mapped to effects parameters).
 `SOUND_SAMPLE` elements can also contain an `ANALYSIS` element with the output of the analysis of that sound. Below is an example
 preset file with 2 sounds. The first sound also has 2 configured MIDI CC mappings, and the second one has analysis data.
 Note that looking at this example file is also good to see what preset parameters and sound parameters are available (see 
@@ -450,6 +450,8 @@ The SOURCE sampler engine exposes a remote control interface that can be accesse
 | `/remove_cc_mapping` | [`sound_uuid` (String), `mapping_uuid` (String)] | Removes an existing MIDI control change mapping with UUID `mapping_uuid` from sound with UUID `sound_uuid`. |
 | `/set_macro_value` | [`macro` (Integer, 1-16), `value` (Float, 0-1)] | Sets the value of a macro and applies it to the mappings of the macro in all the sounds (and updates the plugin parameter "Macro N"). Macros are mapped with `/add_or_update_cc_mapping` using `cc_number` 128 + macro - 1 (`MACRO_CC_NUMBER_OFFSET`, 128 to 143). Values are saved in the preset (`macroValues`, comma-separated). |
 | `/set_macro_name` | [`macro` (Integer, 1-16), `name` (String)] | Names a macro (empty: automatic name from its mappings). Saved in the preset (`macroNames`, separated by `|`). |
+| `/add_or_update_fx_macro_mapping` | [`mapping_uuid` (String), `macro` (Integer, 1-16), `parameter_name` (String), `range_min` (Float), `range_max` (Float)] | Adds (or updates if `mapping_uuid` exists) a mapping of a macro to an effects parameter: an `FX_MACRO_MAPPING` child of the preset (up to 64). `parameter_name` is the preset property of a continuous effects parameter (e.g. `fxDelayTime`, `fxEQMid1Freq`; not the on/off switches, sync switches or note divisions) or a reverb parameter (`reverbRoomSize`, `reverbDamping`, `reverbWidth`, `reverbWetLevel`, `reverbDryLevel`), see `FxMacroTargets.h`. `range_min`/`range_max` [0, 1] (defaults 0 and 1) are normalised values on the scale of the parameter's slider in the FX tab (skewed for frequencies and times). |
+| `/remove_fx_macro_mapping` | [`mapping_uuid` (String)] | Removes a mapping of a macro to an effects parameter. |
 
 ### MPE actions
 

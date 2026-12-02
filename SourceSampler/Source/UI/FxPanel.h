@@ -32,6 +32,8 @@ public:
         last call. */
     void updateLive (float inputLevelDb, float compressorInputLevelDb, float gainReductionDb, double bpm, double elapsedSeconds);
     void resized() override;
+    /** Called with the name of a parameter edited by the user (its preset property, e.g. to map it to a macro). */
+    std::function<void (const juce::String&)> onParameterEdited;
 
 private:
     struct Control

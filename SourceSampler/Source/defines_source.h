@@ -164,6 +164,8 @@
 #define ACTION_REMOVE_CC_MAPPING "/remove_cc_mapping"
 #define ACTION_SET_MACRO_VALUE "/set_macro_value"
 #define ACTION_SET_MACRO_NAME "/set_macro_name"
+#define ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING "/add_or_update_fx_macro_mapping"  // mappingUUID;macro (1-16);parameterName;minRange;maxRange
+#define ACTION_REMOVE_FX_MACRO_MAPPING "/remove_fx_macro_mapping"  // mappingUUID
 
 // Macros: 12 values (0..1, also host-automatable plugin parameters) mapped to sound parameters with the MIDI CC
 // mappings, using "CC numbers" from 128 (macro 1) to 143 (macro 16)
@@ -401,6 +403,8 @@ DECLARE_ID (reverbFreezeMode)
 
 DECLARE_ID (ccNumber)
 DECLARE_ID (macroValues)  // Preset: the values of the macros (comma-separated)
+DECLARE_ID (FX_MACRO_MAPPING)  // Preset: a macro mapped to an effects parameter (see FxMacroTargets.h)
+DECLARE_ID (macro)  // Its macro (1-16)
 DECLARE_ID (macroNames)   // Preset: the names given to the macros ("|"-separated, empty: automatic)
 DECLARE_ID (parameterName)
 DECLARE_ID (minRange)

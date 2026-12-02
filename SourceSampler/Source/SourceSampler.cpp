@@ -9,6 +9,7 @@
 */
 
 #include "SourceSampler.h"
+#include "FxMacroTargets.h"
 #ifndef FREESOUND_API_KEY
 #include "api_key.h"
 #endif
@@ -744,8 +745,29 @@ void SourceSampler::setMacroValue (int macroIndex, float value, bool notifyHost)
     if (sounds != nullptr)
         for (auto* sound : sounds->objects)
             sound->applyMacroValue (macroIndex, value);
+    applyFxMacroMappings (macroIndex, value);
     if (notifyHost && onMacroValueChanged != nullptr)
         onMacroValueChanged (macroIndex, value);
+}
+
+void SourceSampler::applyFxMacroMappings (int macroIndex, float value)
+{
+    // The effects parameters the macro is mapped to (preset properties: the effects chain follows them)
+    auto preset = state.getChildWithName (SourceIDs::PRESET);
+    bool reverbChanged = false;
+    for (const auto& mapping : preset)
+    {
+        if (! mapping.hasType (SourceIDs::FX_MACRO_MAPPING) || (int) mapping.getProperty (SourceIDs::macro, 0) != macroIndex + 1)
+            continue;
+        const auto* target = FxMacroTargets::find (mapping.getProperty (SourceIDs::parameterName).toString());
+        if (target == nullptr)
+            continue;
+        const float normalised = juce::jmap (value, (float) mapping.getProperty (SourceIDs::minRange, 0.0f), (float) mapping.getProperty (SourceIDs::maxRange, 1.0f));
+        preset.setProperty (juce::Identifier (target->name), target->toValue (normalised), nullptr);
+        reverbChanged = reverbChanged || target->isReverb;
+    }
+    if (reverbChanged)
+        updateReverbParameters();
 }
 
 void SourceSampler::setMacroName (int macroIndex, const juce::String& name)
@@ -1502,6 +1524,39 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
     }
     else if (actionName == ACTION_SET_MACRO_NAME){
         setMacroName(parameters[0].getIntValue() - 1, parameters[1]);
+    }
+    else if (actionName == ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING){
+        // mappingUUID;macro (1-16);parameterName;minRange;maxRange: a macro sets an effects parameter (FxMacroTargets.h)
+        const int macro = parameters[1].getIntValue();
+        const auto* target = FxMacroTargets::find(parameters[2]);
+        auto preset = state.getChildWithName(SourceIDs::PRESET);
+        if (parameters[0].isNotEmpty() && target != nullptr && macro >= 1 && macro <= NUM_MACROS){
+            auto mapping = preset.getChildWithProperty(SourceIDs::uuid, parameters[0]);
+            if (!mapping.hasType(SourceIDs::FX_MACRO_MAPPING)){
+                int numMappings = 0;
+                for (const auto& child: preset)
+                    numMappings += child.hasType(SourceIDs::FX_MACRO_MAPPING) ? 1 : 0;
+                if (numMappings < FxMacroTargets::maxMappings){
+                    mapping = juce::ValueTree(SourceIDs::FX_MACRO_MAPPING);
+                    mapping.setProperty(SourceIDs::uuid, parameters[0], nullptr);
+                    preset.addChild(mapping, -1, nullptr);
+                } else {
+                    mapping = {};
+                }
+            }
+            if (mapping.isValid()){
+                mapping.setProperty(SourceIDs::macro, macro, nullptr);
+                mapping.setProperty(SourceIDs::parameterName, target->name, nullptr);
+                mapping.setProperty(SourceIDs::minRange, juce::jlimit(0.0f, 1.0f, parameters.size() > 3 && parameters[3].isNotEmpty() ? parameters[3].getFloatValue() : 0.0f), nullptr);
+                mapping.setProperty(SourceIDs::maxRange, juce::jlimit(0.0f, 1.0f, parameters.size() > 4 && parameters[4].isNotEmpty() ? parameters[4].getFloatValue() : 1.0f), nullptr);
+            }
+        }
+    }
+    else if (actionName == ACTION_REMOVE_FX_MACRO_MAPPING){
+        auto preset = state.getChildWithName(SourceIDs::PRESET);
+        auto mapping = preset.getChildWithProperty(SourceIDs::uuid, parameters[0]);
+        if (mapping.hasType(SourceIDs::FX_MACRO_MAPPING))
+            preset.removeChild(mapping, nullptr);
     }
     else if (actionName == ACTION_REMOVE_CC_MAPPING){
         juce::String soundUUID = parameters[0];

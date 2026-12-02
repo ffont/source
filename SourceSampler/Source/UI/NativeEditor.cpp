@@ -402,6 +402,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     content.addAndMakeVisible (soundEditor);
     // Macros (learn mode: the parameters edited in the sound editor are mapped to the chosen macro)
     macrosStrip.getParameterDisplayName = [] (const juce::String& name, const juce::ValueTree& soundState) { return SoundEditorComponent::getParameterDisplayName (name, soundState); };
+    fxPanel.onParameterEdited = [this] (const juce::String& name) { macrosStrip.parameterEdited ({}, name); };  // Learn
     soundEditor.onParameterEdited = [this] (const juce::String& uuid, const juce::String& name) { macrosStrip.parameterEdited (uuid, name); };
     content.addAndMakeVisible (macrosStrip);
 
@@ -452,7 +453,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
             if (safe != nullptr)
                 safe->sendAction (ACTION_LOAD_PRESET, { debugPreset });
         });
-    //  SOURCE_DEBUG_MACROS=1               maps macros (1: cutoff of all sounds, 2: pan and 3: pitch of the first sound),
+    //  SOURCE_DEBUG_MACROS=1               maps macros (1: cutoff of all sounds, delay time and reverb wet level, 2: pan and 3: pitch of the first sound),
     //                                      sets some values and turns learn mode on with macro 4
     //                                      (=2: and tries to map the time stretch, which can't be mapped)
     //                                      (=3: maps macro 5 to all the parameters that can be mapped, in all sounds,
@@ -526,6 +527,9 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
                     safe->sendAction (ACTION_ADD_OR_UPDATE_CC_MAPPING, { uuid, juce::Uuid().toString(), juce::String (MACRO_CC_NUMBER_OFFSET + 2), "pitch", "0.4", "0.6" });
                 }
             }
+            // Macro 1 also sets the delay time and the reverb's wet level (effects parameters)
+            safe->sendAction (ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING, { juce::Uuid().toString(), "1", "fxDelayTime", "0.2", "0.6" });
+            safe->sendAction (ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING, { juce::Uuid().toString(), "1", "reverbWetLevel", "0", "0.5" });
             safe->sendAction (ACTION_SET_MACRO_VALUE, { "1", "0.7" });
             safe->sendAction (ACTION_SET_MACRO_VALUE, { "2", "0.3" });
             safe->sendAction (ACTION_SET_MACRO_NAME, { "3", "Detune" });
@@ -752,7 +756,7 @@ void SourceNativeEditor::showTab (Tab tab)
     for (auto* c : std::initializer_list<juce::Component*> { &querySoundsCard, &soundList, &soundEditor })
         c->setVisible (general);
     searchPanel.setVisible (tab == Tab::search);
-    macrosStrip.setVisible (general && showMacrosButton.getToggleState());
+    macrosStrip.setVisible (showMacrosButton.getToggleState());  // In all the tabs
     fxPanel.setVisible (tab == Tab::fx);
     generalTabButton.setToggleState (general, juce::dontSendNotification);
     searchTabButton.setToggleState (tab == Tab::search, juce::dontSendNotification);
@@ -985,7 +989,7 @@ void SourceNativeEditor::updateSectionVisibility()
 {
     showMacrosButton.setTooltip (showMacrosButton.getToggleState() ? "Hide macros" : "Show macros");
     showKeyboardButton.setTooltip (showKeyboardButton.getToggleState() ? "Hide keyboard" : "Show keyboard");
-    macrosStrip.setVisible (currentTab == Tab::general && showMacrosButton.getToggleState());
+    macrosStrip.setVisible (showMacrosButton.getToggleState());
     const bool keyboardShown = isKeyboardShown();
     keyboard.setVisible (keyboardShown);
     keyboardLayoutRow.setVisible (keyboardShown);
@@ -1147,20 +1151,21 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
         b.removeFromBottom (8);
     }
 
-    // The other tabs use all the space between the header and the keyboard
+    // Macros at the top of all the tabs
+    const int gap = 8;
+    if (showMacrosButton.getToggleState())
+    {
+        macrosStrip.setBounds (b.removeFromTop (MacrosStrip::preferredHeight));
+        b.removeFromTop (gap);
+    }
+
+    // The other tabs use all the space between the macros and the keyboard
     searchPanel.setBounds (b);
     fxPanel.setBounds (b);
     settingsPanel->setBounds (b);
 
     // General tab. Landscape: the quick search card and the list of sounds on the left, the sound editor (full height)
     // on the right. Portrait: the quick search card, then the list of sounds and the sound editor.
-    const int gap = 8;
-    // Macros at the top
-    if (showMacrosButton.getToggleState())
-    {
-        macrosStrip.setBounds (b.removeFromTop (MacrosStrip::preferredHeight));
-        b.removeFromTop (gap);
-    }
     juce::Rectangle<int> listArea, editorArea;
     if (portrait)
     {

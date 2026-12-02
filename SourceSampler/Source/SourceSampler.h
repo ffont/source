@@ -283,6 +283,7 @@ public:
     juce::String getMacroName (int macroIndex) const;  // Empty: automatic name (from the mappings, see the UI)
     /** Sets a macro's value and applies it to its mappings; notifyHost: also update the plugin parameter. */
     void setMacroValue (int macroIndex, float value, bool notifyHost = true);
+    void applyFxMacroMappings (int macroIndex, float value);  // Message thread: sets the effects parameters the macro is mapped to
     void setMacroName (int macroIndex, const juce::String& name);
     /** From the plugin parameters (any thread): applied on the message thread (if the value changed). */
     void setMacroValueFromHost (int macroIndex, float value);

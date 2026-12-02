@@ -176,7 +176,12 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
         control.slider.setSliderStyle (juce::Slider::LinearHorizontal);
         control.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 18);
         control.slider.setRange (0.0, 1.0, 0.01);
-        control.slider.onValueChange = [this] { sendReverbParameters(); };
+        control.slider.onValueChange = [this, &control]
+        {
+            sendReverbParameters();
+            if (onParameterEdited != nullptr)
+                onParameterEdited (control.id.toString());
+        };
         reverbCard.addAndMakeVisible (control.slider);
     }
 
@@ -290,6 +295,8 @@ void FxPanel::Control::updateSyncVisibility()
 void FxPanel::sendParameter (int paramIndex, float value)
 {
     actions.send (ACTION_SET_FX_PARAMETER, { SourceFx::getParamInfos()[(size_t) paramIndex].id, juce::String (value) });
+    if (onParameterEdited != nullptr)
+        onParameterEdited (SourceFx::getParamInfos()[(size_t) paramIndex].id);
 }
 
 void FxPanel::sendReverbParameters()

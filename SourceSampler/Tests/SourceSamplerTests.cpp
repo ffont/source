@@ -14,6 +14,7 @@
 #include "SourceSystemStats.h"
 #include "UI/MacrosStrip.h"
 #include "ModulationTargets.h"
+#include "FxMacroTargets.h"
 #include <thread>
 
 
@@ -465,6 +466,55 @@ public:
             f.send (ACTION_SET_MACRO_VALUE, { "2", "1.0" });
             expectWithinAbsoluteError ((float) ModulationTargets::findModulator (first, lfo).getProperty (SourceIDs::lfoRate), SourceHelpers::maxLfoRate, 0.001f,
                                        "The macro sets the LFO's rate");
+        }
+
+        beginTest ("Macros set effects parameters (learnt in the FX tab), with editable ranges");
+        {
+            Fixture f;
+            auto preset = f.sampler.state.getChildWithName (SourceIDs::PRESET);
+            SourceActionSender sender;
+            sender.sendMessage = [&f] (const juce::String& message) { f.sampler.actionListenerCallback (message); };
+            MacrosStrip strip (f.sampler, sender);
+            strip.startLearning (0);
+            strip.parameterEdited ({}, "fxDelayTime");
+            strip.parameterEdited ({}, "fxDelayTime");  // Dragging: once
+            strip.parameterEdited ({}, "reverbWetLevel");
+            strip.parameterEdited ({}, "fxDelayEnabled");
+            expect (strip.getHintText().contains ("can't be assigned to a macro"), "On/off switches can't be mapped");
+            auto mappings = strip.getMacroMappings (0);
+            expectEquals ((int) mappings.size(), 2);
+            expect (mappings[0].fx && mappings[0].soundIndex == -1);
+            expectEquals (strip.getAutomaticName (0), juce::String ("2 parameters"));
+            expectEquals (strip.getParameterName ("fxEQMid1Freq"), juce::String ("EQ mid 1 freq"));
+
+            // The macro sets them on the slider's scale (skewed for the delay time) and updates the reverb
+            const auto* delayTime = FxMacroTargets::find ("fxDelayTime");
+            f.send (ACTION_SET_MACRO_VALUE, { "1", "1.0" });
+            expectWithinAbsoluteError ((float) preset.getProperty ("fxDelayTime"), delayTime->maxValue, 0.01f);
+            expectWithinAbsoluteError ((float) preset.getProperty (SourceIDs::reverbWetLevel), 1.0f, 0.001f);
+            f.send (ACTION_SET_MACRO_VALUE, { "1", "0.5" });
+            expectWithinAbsoluteError ((float) preset.getProperty ("fxDelayTime"), delayTime->skewMidPoint, 0.5f, "Middle of the slider");
+            expectEquals (delayTime->formatValue (350.0f), juce::String ("350 ms"));
+            expectEquals (delayTime->formatValue (25.26f), juce::String ("25 ms"));
+            expectEquals (FxMacroTargets::find ("fxEQLowFreq")->formatValue (2500.0f), juce::String ("2.50 kHz"));
+
+            // Ranges (the popup's sliders): applied at the macro's current value
+            strip.setMappingRange (mappings[1], 0.2f, 0.4f);
+            expectWithinAbsoluteError ((float) preset.getProperty (SourceIDs::reverbWetLevel), 0.3f, 0.001f);
+            expectWithinAbsoluteError (strip.getMacroMappings (0)[1].maxRange, 0.4f, 0.0001f);
+
+            // Saved with the preset, and removed one by one or all at once
+            f.send (ACTION_SAVE_PRESET, { "fx macros", "46" });
+            f.send (ACTION_LOAD_PRESET, { "47" });
+            expectEquals ((int) strip.getMacroMappings (0).size(), 0, "New preset: no mappings");
+            f.send (ACTION_LOAD_PRESET, { "46" });
+            expectEquals ((int) strip.getMacroMappings (0).size(), 2, "Loaded with the preset");
+            strip.clearMapping (strip.getMacroMappings (0)[0]);
+            expectEquals ((int) strip.getMacroMappings (0).size(), 1);
+            strip.clearAllMappings (0);
+            expectEquals ((int) strip.getMacroMappings (0).size(), 0);
+            f.send (ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING, { juce::Uuid().toString(), "2", "fxDelayEnabled", "0", "1" });
+            expectEquals ((int) strip.getMacroMappings (1).size(), 0, "Only the parameters of FxMacroTargets");
         }
 
         beginTest ("MPE settings are applied and persisted");

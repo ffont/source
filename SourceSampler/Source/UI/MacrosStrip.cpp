@@ -10,6 +10,7 @@
 #include "SourceSampler.h"
 #include "SourceParameters.h"
 #include "ModulationTargets.h"
+#include "FxMacroTargets.h"
 
 //==============================================================================
 /** The knob of a macro: right-click (touch: long press without moving) shows the macro's mappings. */
@@ -81,8 +82,9 @@ private:
 };
 
 //==============================================================================
-/** The mappings of a macro (shown in a call-out box): a row per mapping with the sound's colour and number, the
-    parameter, its range and a button to clear it, and "Clear all" at the bottom. Follows the state while open. */
+/** The mappings of a macro (shown in a call-out box): a row per mapping with the sound's colour and number (or "FX"),
+    the parameter, sliders for its min and max and a button to clear it, and "Clear all" at the bottom. Follows the
+    state while open. */
 class MacrosStrip::MappingsPopup : public juce::Component,
                                    private juce::Timer
 {
@@ -92,7 +94,7 @@ public:
         title.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
         title.setColour (juce::Label::textColourId, SourceColours::text);
         addAndMakeVisible (title);
-        emptyLabel.setText ("Not mapped. Use \"Learn\" or \"Add macro\" in the sound editor.", juce::dontSendNotification);
+        emptyLabel.setText ("Not mapped. Use \"Learn\" (sound and FX parameters) or \"Add macro\" in the sound editor.", juce::dontSendNotification);
         emptyLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
         emptyLabel.setColour (juce::Label::textColourId, SourceColours::dimText);
         addChildComponent (emptyLabel);
@@ -111,11 +113,17 @@ public:
         const auto mappings = owner.getMacroMappings (macroIndex);
         juce::String signature;
         for (const auto& m : mappings)
-            signature << m.mappingUUID << m.minRange << m.maxRange << ";";
+            signature << m.mappingUUID << m.parameterName << ";";
         const auto name = owner.sampler.getMacroName (macroIndex);
         const auto titleText = "Macro " + juce::String (macroIndex + 1) + ": " + (name.isNotEmpty() ? name : owner.getAutomaticName (macroIndex));
-        if (signature == lastSignature && titleText == title.getText())
+        if (signature == lastSignature)
+        {
+            // Same mappings: only their ranges may have changed (not rebuilt, the sliders may be being dragged)
+            title.setText (titleText, juce::dontSendNotification);
+            for (size_t i = 0; i < mappings.size() && (int) i < rows.size(); ++i)
+                rows[(int) i]->setRange (mappings[i]);
             return;
+        }
         lastSignature = signature;
         title.setText (titleText, juce::dontSendNotification);
         rows.clear();
@@ -146,7 +154,7 @@ public:
             rows[i]->setBounds (0, i * rowHeight, rowsContent.getWidth(), rowHeight);
     }
 
-    static constexpr int width = 370, rowHeight = 26, maxVisibleRows = 10;
+    static constexpr int width = 480, rowHeight = 30, maxVisibleRows = 10;
 
 private:
     struct Row : public juce::Component
@@ -165,30 +173,72 @@ private:
             };
             clearButton.setTooltip ("Remove this mapping");
             addAndMakeVisible (clearButton);
+            // Min and max: the values of the parameter when the macro is at 0 and at 1 (in the parameter's units)
+            for (auto* slider : { &minSlider, &maxSlider })
+            {
+                slider->setSliderStyle (juce::Slider::LinearBar);
+                slider->setRange (0.0, 1.0, 0.001);
+                slider->textFromValueFunction = [this] (double value) { return MacrosStrip::getValueText (mapping, (float) value); };
+                slider->onValueChange = [this]
+                {
+                    mapping.minRange = (float) minSlider.getValue();
+                    mapping.maxRange = (float) maxSlider.getValue();
+                    popup.owner.setMappingRange (mapping, mapping.minRange, mapping.maxRange);
+                };
+                addAndMakeVisible (slider);
+            }
+            minSlider.setTooltip ("Value when the macro is at its minimum");
+            maxSlider.setTooltip ("Value when the macro is at its maximum");
+            minSlider.setDoubleClickReturnValue (true, 0.0);
+            maxSlider.setDoubleClickReturnValue (true, 1.0);
+            setRange (mapping);
+            minSlider.updateText();
+            maxSlider.updateText();
+        }
+        void setRange (const MacroMapping& m)
+        {
+            if (minSlider.isMouseButtonDown() || maxSlider.isMouseButtonDown())
+                return;
+            mapping.minRange = m.minRange;
+            mapping.maxRange = m.maxRange;
+            minSlider.setValue (m.minRange, juce::dontSendNotification);
+            maxSlider.setValue (m.maxRange, juce::dontSendNotification);
         }
         void paint (juce::Graphics& g) override
         {
-            auto b = getLocalBounds().withTrimmedRight (clearButton.getWidth() + 6);
-            const auto colour = SourceColours::voiceColour (mapping.soundIndex);
-            // The sound: its number on its colour
+            auto b = getLocalBounds();
+            // The sound: its number on its colour ("FX" for effects parameters)
             const juce::Font badgeFont (juce::FontOptions (10.0f, juce::Font::bold));
-            const auto badge = b.removeFromLeft (22).toFloat().withSizeKeepingCentre (20.0f, 14.0f);
-            g.setColour (colour);
+            const auto badge = b.removeFromLeft (24).toFloat().withSizeKeepingCentre (22.0f, 14.0f);
+            g.setColour (mapping.fx ? SourceColours::accent : SourceColours::voiceColour (mapping.soundIndex));
             g.fillRoundedRectangle (badge, 3.0f);
             g.setColour (juce::Colours::black);
             g.setFont (badgeFont);
-            g.drawText (juce::String (mapping.soundIndex + 1), badge, juce::Justification::centred, false);
-            b.removeFromLeft (8);
+            g.drawText (mapping.fx ? juce::String ("FX") : juce::String (mapping.soundIndex + 1), badge, juce::Justification::centred, false);
+            b.removeFromLeft (6);
             g.setColour (SourceColours::text);
             g.setFont (juce::Font (juce::FontOptions (12.5f)));
-            g.drawText (popup.owner.getParameterName (mapping.parameterName, mapping.soundUUID), b.removeFromLeft (130), juce::Justification::centredLeft, true);
+            g.drawFittedText (popup.owner.getParameterName (mapping.parameterName, mapping.soundUUID), b.removeFromLeft (nameWidth),
+                              juce::Justification::centredLeft, 1, 0.8f);
+            // Arrow between min and max
             g.setColour (SourceColours::dimText);
-            g.setFont (juce::Font (juce::FontOptions (12.0f)));
-            g.drawText (getRangeText (mapping), b, juce::Justification::centredLeft, true);
+            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x92")),
+                        juce::Rectangle<int> (minSlider.getRight(), 0, maxSlider.getX() - minSlider.getRight(), getHeight()), juce::Justification::centred);
         }
-        void resized() override { clearButton.setBounds (getLocalBounds().removeFromRight (52).reduced (0, 3)); }
+        void resized() override
+        {
+            auto b = getLocalBounds();
+            clearButton.setBounds (b.removeFromRight (52).reduced (0, 4));
+            b.removeFromRight (8);
+            b.removeFromLeft (24 + 6 + nameWidth + 4);
+            const int sliderWidth = (b.getWidth() - 16) / 2;
+            minSlider.setBounds (b.removeFromLeft (sliderWidth).reduced (0, 4));
+            maxSlider.setBounds (b.removeFromRight (sliderWidth).reduced (0, 4));
+        }
+        static constexpr int nameWidth = 140;
         MappingsPopup& popup;
         MacroMapping mapping;
+        TouchSafeSlider minSlider, maxSlider;
         juce::TextButton clearButton { "Clear" };
     };
 
@@ -338,7 +388,7 @@ MacrosStrip::MacrosStrip (SourceSampler& samplerToUse, SourceActionSender action
     for (int i = 0; i < NUM_MACROS; ++i)
         addAndMakeVisible (cells.add (new MacroCell (*this, i)));
     learnButton.setClickingTogglesState (true);
-    learnButton.setTooltip ("Map parameters to a macro: choose a macro, then move parameters of the sound (or of all the sounds)");
+    learnButton.setTooltip ("Map parameters to a macro: choose a macro, then move parameters of the sound (or of all the sounds) or of the effects");
     learnButton.setColour (juce::TextButton::buttonOnColourId, SourceColours::accent.darker (0.2f));
     learnButton.onClick = [this]
     {
@@ -382,6 +432,13 @@ MacrosStrip::MacroInfo MacrosStrip::getMacroInfo (int macroIndex) const
             info.soundIndexes.push_back (soundIndex);
         soundIndex += 1;
     }
+    // Effects parameters (FX_MACRO_MAPPING children of the preset)
+    for (const auto& mapping : sampler.state.getChildWithName (SourceIDs::PRESET))
+        if (mapping.hasType (SourceIDs::FX_MACRO_MAPPING) && (int) mapping.getProperty (SourceIDs::macro, 0) == macroIndex + 1)
+        {
+            parameters.insert (mapping.getProperty (SourceIDs::parameterName).toString());
+            numMappedParameters += 1;
+        }
     info.mapped = ! parameters.empty();
     const int numSounds = (int) info.soundIndexes.size();
     if (parameters.empty())
@@ -431,7 +488,7 @@ void MacrosStrip::parameterEdited (const juce::String& soundUUID, const juce::St
     if (macroIndex < 0)
         return;
     // Only what can be mapped (sound parameters and modulator settings, see ModulationTargets.h)
-    if (! ModulationTargets::parse (parameterName).valid)
+    if (! ModulationTargets::parse (parameterName).valid && ! (soundUUID.isEmpty() && FxMacroTargets::find (parameterName) != nullptr))
     {
         // Shown in the hint while learning
         const auto name = getParameterName (parameterName, soundUUID);
@@ -441,6 +498,26 @@ void MacrosStrip::parameterEdited (const juce::String& soundUUID, const juce::St
         return;
     }
     learnMessage.clear();
+    if (soundUUID.isEmpty() && FxMacroTargets::find (parameterName) != nullptr)
+    {
+        // An effects parameter (FX tab): a mapping of the preset, if it doesn't have it yet
+        const auto key = "fx/" + parameterName;
+        bool exists = false;
+        int numMappings = 0;
+        for (const auto& mapping : sampler.state.getChildWithName (SourceIDs::PRESET))
+        {
+            if (! mapping.hasType (SourceIDs::FX_MACRO_MAPPING))
+                continue;
+            numMappings += 1;
+            exists = exists || ((int) mapping.getProperty (SourceIDs::macro, 0) == macroIndex + 1
+                                && mapping.getProperty (SourceIDs::parameterName).toString() == parameterName);
+        }
+        if (learntMappings.count (key) == 0 && ! exists && numMappings < FxMacroTargets::maxMappings)
+            actions.send (ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING, { juce::Uuid().toString(), juce::String (macroIndex + 1), parameterName, "0", "1" });
+        learntMappings.insert (key);
+        update();
+        return;
+    }
     const int ccNumber = MACRO_CC_NUMBER_OFFSET + macroIndex;
     for (const auto& sound : sampler.state.getChildWithName (SourceIDs::PRESET))
     {
@@ -511,24 +588,65 @@ std::vector<MacrosStrip::MacroMapping> MacrosStrip::getMacroMappings (int macroI
                                       (float) mapping.getProperty (SourceIDs::minRange, 0.0f), (float) mapping.getProperty (SourceIDs::maxRange, 1.0f) });
         soundIndex += 1;
     }
+    for (const auto& mapping : sampler.state.getChildWithName (SourceIDs::PRESET))
+        if (mapping.hasType (SourceIDs::FX_MACRO_MAPPING) && (int) mapping.getProperty (SourceIDs::macro, 0) == macroIndex + 1)
+        {
+            MacroMapping m;
+            m.soundIndex = -1;
+            m.fx = true;
+            m.mappingUUID = mapping.getProperty (SourceIDs::uuid).toString();
+            m.parameterName = mapping.getProperty (SourceIDs::parameterName).toString();
+            m.minRange = mapping.getProperty (SourceIDs::minRange, 0.0f);
+            m.maxRange = mapping.getProperty (SourceIDs::maxRange, 1.0f);
+            mappings.push_back (m);
+        }
     return mappings;
 }
 
 void MacrosStrip::clearMapping (const MacroMapping& mapping)
 {
-    actions.send (ACTION_REMOVE_CC_MAPPING, { mapping.soundUUID, mapping.mappingUUID });
+    if (mapping.fx)
+        actions.send (ACTION_REMOVE_FX_MACRO_MAPPING, { mapping.mappingUUID });
+    else
+        actions.send (ACTION_REMOVE_CC_MAPPING, { mapping.soundUUID, mapping.mappingUUID });
     update();
 }
 
 void MacrosStrip::clearAllMappings (int macroIndex)
 {
     for (const auto& mapping : getMacroMappings (macroIndex))
-        actions.send (ACTION_REMOVE_CC_MAPPING, { mapping.soundUUID, mapping.mappingUUID });
-    update();
+        clearMapping (mapping);
+}
+
+void MacrosStrip::setMappingRange (const MacroMapping& mapping, float minRange, float maxRange)
+{
+    // The macro's mappings are found by their macro number (its "CC number" for sounds)
+    int macroIndex = -1;
+    for (int i = 0; i < NUM_MACROS && macroIndex < 0; ++i)
+        for (const auto& m : getMacroMappings (i))
+            if (m.mappingUUID == mapping.mappingUUID)
+                macroIndex = i;
+    if (macroIndex < 0)
+        return;
+    if (mapping.fx)
+        actions.send (ACTION_ADD_OR_UPDATE_FX_MACRO_MAPPING, { mapping.mappingUUID, juce::String (macroIndex + 1), mapping.parameterName,
+                                                                juce::String (minRange, 4), juce::String (maxRange, 4) });
+    else
+        actions.send (ACTION_ADD_OR_UPDATE_CC_MAPPING, { mapping.soundUUID, mapping.mappingUUID, juce::String (MACRO_CC_NUMBER_OFFSET + macroIndex),
+                                                         mapping.parameterName, juce::String (minRange, 4), juce::String (maxRange, 4) });
+    // The parameter follows the new range at the macro's current value
+    actions.send (ACTION_SET_MACRO_VALUE, { juce::String (macroIndex + 1), juce::String (sampler.getMacroValue (macroIndex), 4) });
 }
 
 juce::String MacrosStrip::getParameterName (const juce::String& parameterName, const juce::String& soundUUID) const
 {
+    if (const auto* fx = FxMacroTargets::find (parameterName))
+        return fx->displayName;
+    if (const int fxParam = SourceFx::findParam (parameterName); fxParam >= 0)
+    {
+        const auto& info = SourceFx::getParamInfos()[(size_t) fxParam];
+        return juce::String (info.effect) + " " + juce::String (info.label).toLowerCase();
+    }
     if (getParameterDisplayName == nullptr)
         return parameterName;
     const auto soundState = soundUUID.isNotEmpty() ? sampler.state.getChildWithName (SourceIDs::PRESET).getChildWithProperty (SourceIDs::uuid, soundUUID)
@@ -536,18 +654,21 @@ juce::String MacrosStrip::getParameterName (const juce::String& parameterName, c
     return getParameterDisplayName (parameterName, soundState);
 }
 
+juce::String MacrosStrip::getValueText (const MacroMapping& mapping, float normalised)
+{
+    if (const auto* fx = FxMacroTargets::find (mapping.parameterName))
+        return fx->formatValue (fx->toValue (normalised));
+    const auto target = ModulationTargets::parse (mapping.parameterName);
+    if (! target.valid)
+        return juce::String (normalised, 2);
+    const double value = SourceHelpers::normalisedToParameterValue (normalised, target.minValue, target.maxValue, target.octaves);
+    return SourceHelpers::formatParameterAmount (value, target.minValue, target.maxValue, false);
+}
+
 juce::String MacrosStrip::getRangeText (const MacroMapping& mapping)
 {
-    const auto target = ModulationTargets::parse (mapping.parameterName);
     const auto arrow = juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 "));
-    if (! target.valid)
-        return juce::String (mapping.minRange, 2) + arrow + juce::String (mapping.maxRange, 2);
-    auto text = [&target] (float normalised)
-    {
-        const double value = SourceHelpers::normalisedToParameterValue (normalised, target.minValue, target.maxValue, target.octaves);
-        return SourceHelpers::formatParameterAmount (value, target.minValue, target.maxValue, false);
-    };
-    return text (mapping.minRange) + arrow + text (mapping.maxRange);
+    return getValueText (mapping, mapping.minRange) + arrow + getValueText (mapping, mapping.maxRange);
 }
 
 void MacrosStrip::showMappings (int macroIndex)
