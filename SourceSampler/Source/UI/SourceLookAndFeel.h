@@ -123,7 +123,7 @@ public:
         return juce::Font (juce::FontOptions (juce::jmin (13.0f, (float) buttonHeight * 0.6f)));
     }
 
-    /** Knobs: a track arc, the value arc (from the bottom, or from the centre for ranges around 0) and a pointer. */
+    /** Knobs: a track arc, the value arc (from the bottom, or from the centre for ranges centred on 0) and a pointer. */
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
                            float startAngle, float endAngle, juce::Slider& slider) override
     {
@@ -133,7 +133,7 @@ public:
         const float lineWidth = juce::jmax (2.5f, radius * 0.16f);
         const float arcRadius = radius - lineWidth * 0.5f;
         const float angle = startAngle + sliderPos * (endAngle - startAngle);
-        const bool bipolar = slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0;
+        const bool bipolar = isCentredRange (slider);
         const float fromAngle = bipolar ? startAngle + (float) slider.valueToProportionOfLength (0.0) * (endAngle - startAngle) : startAngle;
 
         juce::Path track;
@@ -182,15 +182,14 @@ public:
         }
     }
 
-    /** Bar sliders (SourceControls::makeBar): a dark bar filled up to the value (from 0 for ranges around 0, like pan),
+    /** Bar sliders (SourceControls::makeBar): a dark bar filled up to the value (from 0 for ranges centred on 0, like pan),
         with the value written on it, and the modulated values as dots along its bottom edge. */
     static void drawBarSlider (juce::Graphics& g, juce::Rectangle<float> bounds, float sliderPos, juce::Slider& slider, TouchSafeSlider* touchSlider)
     {
         const float alpha = slider.isEnabled() ? 1.0f : 0.4f;
         g.setColour (SourceColours::background.withAlpha (0.6f * alpha));
         g.fillRoundedRectangle (bounds, 3.0f);
-        const auto range = slider.getRange();
-        const float from = range.getStart() < 0.0 && range.getEnd() > 0.0 ? (float) slider.getPositionOfValue (0.0) : bounds.getX();
+        const float from = isCentredRange (slider) ? (float) slider.getPositionOfValue (0.0) : bounds.getX();
         auto fill = juce::Rectangle<float>::leftTopRightBottom (juce::jmin (from, sliderPos), bounds.getY(), juce::jmax (from, sliderPos), bounds.getBottom());
         g.setColour (SourceColours::accent.withAlpha (0.4f * alpha));
         g.fillRoundedRectangle (fill.getIntersection (bounds), 3.0f);
@@ -198,6 +197,14 @@ public:
             return;
         for (const auto& dot : touchSlider->getModulationDots())
             drawModulationDot (g, { (float) slider.getPositionOfValue (dot.value), bounds.getBottom() - 3.0f }, 4.0f, dot.colour);
+    }
+
+    /** Ranges centred on 0 (pan, pitch, EQ gains, modulation offsets) are filled from 0; others, like the gains
+        (-80..12 dB), from their minimum. */
+    static bool isCentredRange (const juce::Slider& slider)
+    {
+        const double min = slider.getMinimum(), max = slider.getMaximum();
+        return min < 0.0 && max > 0.0 && std::abs (min + max) <= 1.0e-6 * (max - min);
     }
 
     static void drawModulationDot (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour colour)
