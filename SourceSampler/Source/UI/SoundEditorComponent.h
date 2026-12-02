@@ -147,6 +147,8 @@ public:
     std::function<juce::String (float)> labelFormatter;
     /** Text drawn in the scope (e.g. what the row does, or a warning). */
     void setMessage (const juce::String& text, bool isWarning);
+    /** Text drawn in the top right corner (e.g. the values the min and max give, for octave scale targets). */
+    void setCornerText (const juce::String& text) { if (text != cornerText) { cornerText = text; repaint(); } }
     /** Adds the newest values of a voice (spaced 1 / rate seconds, the last one at time now). A change of noteCounter
         starts a new segment of the voice's trace. */
     void addValues (int voiceIndex, uint32_t noteCounter, const std::vector<float>& values, double rate, double now);
@@ -166,7 +168,7 @@ private:
     std::map<int, Trace> traces;
     float minRange = 0.0f, maxRange = 0.0f;
     float verticalBottom = -1.0f, verticalTop = 1.0f;
-    juce::String message;
+    juce::String message, cornerText;
     bool messageIsWarning = false;
     double currentTime = 0.0;
 };
@@ -352,7 +354,7 @@ private:
     void addMapping (bool macro = false);
     void sendModulator (ModulatorRow& row);
     void sendMapping (MappingRow& row);
-    void updateModulatorRow (ModulatorRow& row, const juce::ValueTree& state, bool mpeEnabled);
+    void updateModulatorRow (ModulatorRow& row, const juce::ValueTree& state, const juce::ValueTree& soundState, bool mpeEnabled);
     void updateMappingRow (MappingRow& row, const juce::ValueTree& state);
     /** Updates the target choices of the rows (the settings of the other modulators) and the modulators' numbers. */
     void updateTargets();

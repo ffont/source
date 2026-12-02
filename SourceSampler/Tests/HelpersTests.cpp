@@ -556,6 +556,19 @@ public:
         expectEquals (formatOctaves (2.04), juce::String ("+2.0 oct"));
         expectEquals (formatOctaves (-1.25), juce::String ("-1.3 oct"));
         expectEquals (formatOctaves (-0.01), juce::String ("0.0 oct"));
+        expectEquals (formatFrequency (0.354), juce::String ("0.35 Hz"));
+        expectEquals (formatFrequency (12.46), juce::String ("12.5 Hz"));
+        expectEquals (formatFrequency (440.2), juce::String ("440 Hz"));
+        expectEquals (formatFrequency (2500.0), juce::String ("2.50 kHz"));
+        {
+            // LFO rate (0.01..30 Hz): +-1 octave from 1 Hz, as values or (unknown value, e.g. synced) as factors
+            const float oneOctave = (float) (1.0 / getOctaveRange (minLfoRate, maxLfoRate));
+            const auto arrow = juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 "));
+            const auto times = juce::String (juce::CharPointer_UTF8 ("\xc3\x97"));
+            expectEquals (formatOctaveModulationRange (1.0, -oneOctave, oneOctave, minLfoRate, maxLfoRate), "0.50 Hz" + arrow + "2.00 Hz");
+            expectEquals (formatOctaveModulationRange (0.0, -oneOctave, oneOctave, minLfoRate, maxLfoRate), times + "0.50" + arrow + times + "2.00");
+            expectEquals (formatOctaveModulationRange (20.0, 0.0f, 1.0f, minLfoRate, maxLfoRate), "20.0 Hz" + arrow + "30.0 Hz", "Within the range");
+        }
         expectEquals (parseParameterAmount ("+2 oct"), 2.0);
 
         beginTest ("Modulation targets: float sound parameters (not pitch shift and time stretch) and modulator settings");

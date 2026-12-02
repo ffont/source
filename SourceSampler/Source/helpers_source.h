@@ -899,6 +899,34 @@ namespace SourceHelpers
         return (rounded > 0.0 ? "+" : "") + juce::String (rounded == 0.0 ? 0.0 : rounded, 1) + " oct";
     }
 
+    /** A frequency as text ("0.35 Hz", "12.5 Hz", "440 Hz", "2.50 kHz"). */
+    inline juce::String formatFrequency (double hz)
+    {
+        if (hz >= 1000.0) return juce::String (hz / 1000.0, 2) + " kHz";
+        if (hz >= 100.0)  return juce::String (juce::roundToInt (hz)) + " Hz";
+        if (hz >= 10.0)   return juce::String (hz, 1) + " Hz";
+        return juce::String (hz, 2) + " Hz";
+    }
+
+    /** What the min and max offsets of a modulator of an octave scale parameter (the cutoff, the rates) do to its value:
+        the values they give ("0.50 Hz → 2.00 Hz", within the parameter's range), or, if the value isn't known (e.g. a
+        rate synced to the tempo: baseValue <= 0), the factors they multiply it by ("×0.50 → ×2.00"). */
+    inline juce::String formatOctaveModulationRange (double baseValue, float minOffset, float maxOffset, float parameterMin, float parameterMax)
+    {
+        if (baseValue <= 0.0)
+        {
+            auto factor = [&] (float offset)
+            {
+                const double f = std::exp2 ((double) offset * getOctaveRange (parameterMin, parameterMax));
+                return juce::String (juce::CharPointer_UTF8 ("\xc3\x97")) + juce::String (f, f < 10.0 ? 2 : 1);
+            };
+            return factor (minOffset) + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 ")) + factor (maxOffset);
+        }
+        return formatFrequency (applyModulationOffset ((float) baseValue, minOffset, parameterMin, parameterMax, true))
+               + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x92 "))
+               + formatFrequency (applyModulationOffset ((float) baseValue, maxOffset, parameterMin, parameterMax, true));
+    }
+
     /** Parses text written in the units of a parameter (accepts "k"/"kHz" for thousands and a leading "+"). */
     inline double parseParameterAmount (const juce::String& text)
     {

@@ -751,6 +751,8 @@ void ModulatorScope::paint (juce::Graphics& g)
     const auto bottomText = labelFormatter ? labelFormatter (verticalBottom) : juce::String (verticalBottom, 0);
     g.drawText (topText, bounds.reduced (3.0f, 1.0f), juce::Justification::topLeft);
     g.drawText (bottomText, bounds.reduced (3.0f, 1.0f), juce::Justification::bottomLeft);
+    if (cornerText.isNotEmpty())
+        g.drawText (cornerText, bounds.reduced (4.0f, 1.0f), juce::Justification::topRight);
     if (message.isNotEmpty())
     {
         g.setColour (messageIsWarning ? SourceColours::warning : SourceColours::dimText.withAlpha (0.8f));
@@ -1470,7 +1472,7 @@ void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const 
     {
         auto* row = rows[(int) i];
         if (row->kind == SourceIDs::MODULATOR)
-            updateModulatorRow (*static_cast<ModulatorRow*> (row), states[i], mpeEnabled);
+            updateModulatorRow (*static_cast<ModulatorRow*> (row), states[i], soundState, mpeEnabled);
         else
             updateMappingRow (*static_cast<MappingRow*> (row), states[i]);
     }
@@ -1544,7 +1546,7 @@ void ModulatorsComponent::forEachSettingSlider (const std::function<void (const 
                 function (row->uuid, info.setting, *slider);
 }
 
-void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const juce::ValueTree& state, bool mpeEnabled)
+void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const juce::ValueTree& state, const juce::ValueTree& soundState, bool mpeEnabled)
 {
     auto* row = &modulatorRow;
     // Slide and glide need MPE input
@@ -1553,6 +1555,27 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         const float minRange = state.getProperty (SourceIDs::minRange, SourceDefaults::modulatorMinRange);
         const float maxRange = state.getProperty (SourceIDs::maxRange, SourceDefaults::modulatorMaxRange);
         row->scope.setRange (minRange, maxRange);
+        {
+            // Octave scale targets (the cutoff, the rates of other modulators): the offsets are in octaves, so also show
+            // the values the min and max give from the current value (or the factors, for rates synced to the tempo)
+            const auto target = ModulationTargets::parse (state.getProperty (SourceIDs::parameterName).toString());
+            juce::String hint;
+            if (target.valid && target.octaves)
+            {
+                double baseValue = 0.0;
+                if (target.parameter != nullptr)
+                    baseValue = (double) soundState.getProperty (target.parameter->getIdentifier(), target.parameter->defaultValue);
+                else if (const auto modulator = ModulationTargets::findModulator (soundState, target.modulatorUUID); modulator.isValid())
+                {
+                    const auto& info = ModulationTargets::getSettingInfo (target.setting);
+                    if (! (bool) modulator.getProperty (SourceIDs::lfoSync, SourceDefaults::lfoSync))
+                        baseValue = (double) modulator.getProperty (info.id, info.setting == ModulationTargets::Setting::stepsRate
+                                                                                  ? SourceDefaults::stepsRate : SourceDefaults::lfoRate);
+                }
+                hint = SourceHelpers::formatOctaveModulationRange (baseValue, minRange, maxRange, target.minValue, target.maxValue);
+            }
+            row->scope.setCornerText (hint);
+        }
         row->envelopeGraph.setValues ((float) state.getProperty (SourceIDs::modAttack, SourceDefaults::modAttack),
                                       (float) state.getProperty (SourceIDs::modDecay, SourceDefaults::modDecay),
                                       (float) state.getProperty (SourceIDs::modSustain, SourceDefaults::modSustain),
