@@ -1580,6 +1580,13 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         if (row->isBeingEdited())
             return;
         row->setTargetName (state.getProperty (SourceIDs::parameterName).toString());
+        {
+            // Min and max are filled from 0 only when the target's range is centred on 0 (pan, pitch...)
+            const auto target = ModulationTargets::parse (state.getProperty (SourceIDs::parameterName).toString());
+            const bool centred = target.valid && SourceControls::isCentredOnZero (target.minValue, target.maxValue);
+            SourceControls::setFillFromZero (row->minRange.slider, centred);
+            SourceControls::setFillFromZero (row->maxRange.slider, centred);
+        }
         row->minRange.slider.setValue (minRange, juce::dontSendNotification);
         row->maxRange.slider.setValue (maxRange, juce::dontSendNotification);
         row->updateRangeText();

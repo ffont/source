@@ -40,6 +40,18 @@ namespace SourceColours
 }
 
 
+namespace SourceControls
+{
+    /** Slider property that overrides whether a bar or knob fills from 0 (setFillFromZero). */
+    inline const juce::Identifier fillFromZeroProperty { "fillFromZero" };
+
+    inline bool isCentredOnZero (double min, double max)
+    {
+        return min < 0.0 && max > 0.0 && std::abs (min + max) <= 1.0e-6 * (max - min);
+    }
+}
+
+
 class SourceLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
@@ -199,12 +211,17 @@ public:
             drawModulationDot (g, { (float) slider.getPositionOfValue (dot.value), bounds.getBottom() - 3.0f }, 4.0f, dot.colour);
     }
 
-    /** Ranges centred on 0 (pan, pitch, EQ gains, modulation offsets) are filled from 0; others, like the gains
-        (-80..12 dB), from their minimum. */
+    /** Ranges centred on 0 (pan, pitch) are filled from 0; others, like the gains (-80..12 dB), from their minimum.
+        SourceControls::setFillFromZero overrides it (EQ gains: from the minimum; modulator min/max: from 0 only when
+        their target's range is centred on 0). */
     static bool isCentredRange (const juce::Slider& slider)
     {
         const double min = slider.getMinimum(), max = slider.getMaximum();
-        return min < 0.0 && max > 0.0 && std::abs (min + max) <= 1.0e-6 * (max - min);
+        if (! (min < 0.0 && max > 0.0))
+            return false;
+        if (const auto* fillFromZero = slider.getProperties().getVarPointer (SourceControls::fillFromZeroProperty))
+            return (bool) *fillFromZero;
+        return SourceControls::isCentredOnZero (min, max);
     }
 
     static void drawModulationDot (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour colour)
@@ -221,6 +238,16 @@ public:
 /** Shared set-up of controls. */
 namespace SourceControls
 {
+    /** Bar sliders and knobs fill from 0 or from their minimum (see SourceLookAndFeel::isCentredRange). */
+    inline void setFillFromZero (juce::Slider& slider, bool fillFromZero)
+    {
+        if ((bool) slider.getProperties().getWithDefault (fillFromZeroProperty, ! fillFromZero) != fillFromZero)
+        {
+            slider.getProperties().set (fillFromZeroProperty, fillFromZero);
+            slider.repaint();
+        }
+    }
+
     /** Turns a slider into a knob (drag up/down or left/right, value below). */
     inline void makeKnob (juce::Slider& slider, int textBoxWidth = 56)
     {

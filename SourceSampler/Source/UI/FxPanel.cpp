@@ -106,6 +106,8 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
                 auto& slider = control->slider;
                 SourceControls::makeBar (slider);
                 slider.setRange (info.minValue, info.maxValue, info.interval);
+                if (juce::String (info.id).endsWith ("Gain"))
+                    SourceControls::setFillFromZero (slider, false);  // EQ gains: like the other gains
                 if (info.skewMidPoint > 0.0f)
                     slider.setSkewFactorFromMidPoint (info.skewMidPoint);
                 slider.setNumDecimalPlacesToDisplay (numDecimals (info.interval));
