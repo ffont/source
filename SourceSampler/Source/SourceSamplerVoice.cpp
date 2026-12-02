@@ -424,6 +424,7 @@ void SourceSamplerVoice::resetModulators (SourceSamplerSound* sound)
         modulatorState.envelope.reset();
         modulatorState.envelope.noteOn();
         modulatorState.output = 0.0f;
+        modulatorState.signal = 0.0f;
     }
     modulatorNoteCounter.fetch_add (1, std::memory_order_release);
     if (auto* synth = static_cast<SourceSamplerSynthesiser*> (sound->getSourceSound()->getSampler()))
@@ -440,7 +441,8 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
     numModulationOffsets = 0;
     const float seconds = (float) ((double) numSamples / modulatorSampleRate);
     double bpm = SourceDefaults::bpm;
-    if (auto* synth = static_cast<SourceSamplerSynthesiser*> (sound->getSourceSound()->getSampler()))
+    auto* synth = static_cast<SourceSamplerSynthesiser*> (sound->getSourceSound()->getSampler());
+    if (synth != nullptr)
         bpm = synth->getCurrentBpm();
     const double beatSeconds = 60.0 / juce::jlimit (SourceHelpers::minBpm, SourceHelpers::maxBpm, bpm);
 
@@ -448,11 +450,19 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
     // so that the order doesn't matter and chains and loops of modulators are stable
     std::array<std::array<float, ModulationTargets::numSettings>, SourceSound::maxModulators> settingOffsets {};
     std::array<bool, SourceSound::maxModulators> hasSettingOffsets {};
+    // Free-running LFOs share their phase between the voices, so their rate is only modulated by other free-running
+    // LFOs (with their unmodulated depth): the same for all the voices
+    std::array<float, SourceSound::maxModulators> sharedRateOffsets {};
     for (int j = 0; j < numModulators; ++j)
     {
         const auto& source = modulators[(size_t) j];
         const float output = modulatorStates[(size_t) j].output;
-        if (source.targetModulator < 0 || source.targetModulator >= numModulators || output == 0.0f)
+        if (source.targetModulator < 0 || source.targetModulator >= numModulators)
+            continue;
+        if (source.type == SourceHelpers::ModulatorType::lfo && source.lfoFreeRunning
+            && source.targetSetting == (int) ModulationTargets::Setting::lfoRate)
+            sharedRateOffsets[(size_t) source.targetModulator] += SourceHelpers::modulatorOutput (modulatorStates[(size_t) j].signal, source.minRange, source.maxRange, false);
+        if (output == 0.0f)
             continue;
         settingOffsets[(size_t) source.targetModulator][(size_t) source.targetSetting] += output;
         hasSettingOffsets[(size_t) source.targetModulator] = true;
@@ -491,8 +501,10 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
         float signal = 0.0f;
         if (modulator.type == SourceHelpers::ModulatorType::lfo && modulator.lfoFreeRunning)
         {
-            // Shared by all the voices of the sound, at its own rate (modulations of its rate and attack don't apply)
-            signal = sound->getSourceSound()->getFreeRunningLfoSignal (i, modulators[(size_t) i], chunkSampleTime, modulatorSampleRate, beatSeconds);
+            // Shared by all the voices of the sound (see SourceSound::getFreeRunningLfoSignal)
+            signal = sound->getSourceSound()->getFreeRunningLfoSignal (i, modulators[(size_t) i], chunkSampleTime, modulatorSampleRate,
+                                                                       synth != nullptr ? synth->getBeatAtTime (chunkSampleTime) : 0.0,
+                                                                       sharedRateOffsets[(size_t) i]);
         }
         else if (modulator.type == SourceHelpers::ModulatorType::lfo)
         {
@@ -548,6 +560,7 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
             modulatorState.envelope.advance (seconds, modulator.attack, modulator.decay, modulator.sustain, modulator.release);
             publishedModulatorEnvelopes[(size_t) i].store (signal, std::memory_order_relaxed);
         }
+        modulatorState.signal = signal;
         modulatorState.output = SourceHelpers::isMpeOnlyModulatorType (modulator.type) && ! mpeMode
                                     ? 0.0f
                                     : SourceHelpers::modulatorOutput (signal, modulator.minRange, modulator.maxRange,

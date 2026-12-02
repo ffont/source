@@ -214,6 +214,7 @@ void SourceSamplerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
     if (link != nullptr && link->isEnabled()){
         bpm = link->getTempoAudioThread();
         tempoSource = SourceSampler::TempoSource::link;
+        source.setCurrentBeatPosition(link->getBeatAudioThread());
     }
     #endif
     if (tempoSource == SourceSampler::TempoSource::internal && wrapperType != wrapperType_Standalone){
@@ -222,6 +223,9 @@ void SourceSamplerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
                 if (auto hostBpm = position->getBpm(); hostBpm.hasValue() && *hostBpm > 0.0){
                     bpm = *hostBpm;
                     tempoSource = SourceSampler::TempoSource::host;
+                    // Free-running synced LFOs follow the song position while the host plays
+                    if (auto ppq = position->getPpqPosition(); ppq.hasValue() && position->getIsPlaying())
+                        source.setCurrentBeatPosition(*ppq);
                 }
             }
         }

@@ -42,6 +42,8 @@ public:
     void setTempo (double bpm);
     /** Tempo of the Link session (audio thread). */
     double getTempoAudioThread() const noexcept;
+    /** Beat of the Link session now, with a quantum of a 4/4 bar (audio thread). */
+    double getBeatAudioThread() const noexcept;
 
     /** Audio thread: sends the block (first two channels) to the Link Audio channel, if Link Audio is enabled and
         some peer is receiving it. */

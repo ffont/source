@@ -71,6 +71,15 @@ public:
     juce::int64 getSampleTime() const noexcept { return sampleTime; }
     juce::int64 getSubBlockStartTime() const noexcept { return subBlockStartTime; }
     int getSubBlockStartSample() const noexcept { return subBlockStartSample; }
+    /** Audio thread: a beat clock that follows the tempo (free-running synced LFOs lock their phase to it). It counts
+        beats at the current BPM, and setBeatPosition aligns it with the host's song position or the Link session
+        (call it before rendering a block, with the beat at its first sample). */
+    void setBeatPosition (double beat) noexcept { pendingBeat = beat; hasPendingBeat = true; }
+    double getBeatAtTime (juce::int64 time) const noexcept
+    {
+        const double sampleRate = getSampleRate();
+        return anchorBeat + (sampleRate > 0.0 ? (double) (time - anchorTime) / sampleRate * anchorBpm / 60.0 : 0.0);
+    }
     
     static constexpr auto maxNumVoices = 16;
     void setSamplerVoices(int nVoices);
@@ -106,6 +115,9 @@ private:
     std::atomic<double> currentBpm { SourceDefaults::bpm };
     juce::int64 sampleTime = 0, subBlockStartTime = 0;  // Audio thread
     int subBlockStartSample = 0;
+    double anchorBeat = 0.0, anchorBpm = SourceDefaults::bpm, pendingBeat = 0.0;  // Beat clock (audio thread)
+    juce::int64 anchorTime = 0;
+    bool hasPendingBeat = false;
     std::atomic<bool> mpeEnabled { SourceDefaults::mpeEnabled };
     std::atomic<int> mpePitchBendRange { SourceDefaults::mpePitchBendRange };
     // Last per-channel MPE values (MPE controllers send these right before the note-on on the note's channel)

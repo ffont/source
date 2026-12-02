@@ -294,10 +294,14 @@ public:
     bool hasModulators() const noexcept { return numModulatorsAtomic.load (std::memory_order_relaxed) > 0; }
     /** Audio thread: the signal (0..1) of a free-running LFO (the modulator with the given index) at the given time of
         the synth's sample clock (SourceSamplerSynthesiser::getSampleTime). Free-running LFOs are not restarted by
-        notes: all the voices of the sound share one phase, which keeps advancing at the LFO's own (unmodulated) rate
-        between notes, and they have no attack. Voices can ask for times before the latest one (each voice renders the
-        whole block in turn), these are computed backwards from it. */
-    float getFreeRunningLfoSignal (int modulatorIndex, const Modulator& modulator, juce::int64 sampleTime, double sampleRate, double beatSeconds) noexcept;
+        notes and have no attack: all the voices of the sound share one phase.
+        - Free (not synced): the phase keeps advancing at the LFO's rate, plus rateOffset (normalised, octave scale),
+          which voices only take from other free-running LFOs, so that it is the same for all of them. Voices can ask
+          for times before the latest one (each voice renders the whole block in turn): these are computed backwards.
+        - Synced: the phase is locked to the synth's beat clock (beat: its value at sampleTime; one cycle per sync
+          division, starting at beat 0), so it follows the host's song position or the Link session. */
+    float getFreeRunningLfoSignal (int modulatorIndex, const Modulator& modulator, juce::int64 sampleTime, double sampleRate,
+                                   double beat, float rateOffset = 0.0f) noexcept;
     /** Maximum number of MIDI CC mappings per sound (modulators have their own limit, maxModulators). */
     static constexpr int maxMidiCCMappings = 16;
     int getNumModulators() const;
@@ -439,6 +443,8 @@ private:
         double phase = 0.0;
         juce::int64 time = -1;  // Of the phase (-1: not started)
         float randomValue = 0.5f, previousRandomValue = 0.5f;  // Of the current and previous cycles (random waveform)
+        double cycle = 0.0;  // Synced: index of the current cycle of the beat clock
+        bool hasCycle = false;
     };
     std::array<FreeRunningLfo, maxModulators> freeRunningLfos;
     juce::Random freeRunningLfoRandom;

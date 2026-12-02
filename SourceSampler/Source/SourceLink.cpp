@@ -86,6 +86,11 @@ double SourceLink::getTempoAudioThread() const noexcept
     return impl->link.captureAudioSessionState().tempo();
 }
 
+double SourceLink::getBeatAudioThread() const noexcept
+{
+    return impl->link.captureAudioSessionState().beatAtTime (impl->link.clock().micros(), 4.0);
+}
+
 void SourceLink::process (const juce::AudioBuffer<float>& buffer, int numSamples, double sampleRate) noexcept
 {
     auto& link = impl->link;

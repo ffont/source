@@ -498,6 +498,32 @@ public:
             expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (0, lfo, 1000, sampleRate, 0.5), atStart, 0.001f,
                                        "Earlier times (another voice rendering the same block) give the same values");
             expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (0, lfo, 1000 + (juce::int64) (0.1 * sampleRate), sampleRate, 0.5), later, 0.001f);
+
+            // Rate modulation (from other free-running LFOs): +1 octave doubles the speed
+            const float oneOctave = (float) (1.0 / SourceHelpers::getOctaveRange (SourceHelpers::minLfoRate, SourceHelpers::maxLfoRate));
+            const auto t0 = 1000 + (juce::int64) (0.1 * sampleRate);
+            const float fast = sound->getFreeRunningLfoSignal (0, lfo, t0 + (juce::int64) (0.1 * sampleRate), sampleRate, 0.0, oneOctave);
+            expectWithinAbsoluteError (fast - later, 0.4f, 0.001f, "2 Hz + 1 octave = 4 Hz: 0.4 cycles in 0.1 s");
+
+            // Synced: locked to the beat clock, one cycle per division ("1/4": a beat), whatever the time
+            SourceSound::Modulator synced = lfo;
+            synced.lfoSync = true;
+            synced.lfoSyncDivision = 8;  // 1/4
+            expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (1, synced, 5000, sampleRate, 2.25), 0.25f, 0.001f);
+            expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (1, synced, 9000, sampleRate, 7.75), 0.75f, 0.001f);
+            synced.lfoSyncDivision = 3;  // 1 bar
+            expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (1, synced, 9000, sampleRate, 6.0), 0.5f, 0.001f);
+
+            // The synth's beat clock: counts beats at the tempo and is aligned by the host/Link
+            f.synth.setCurrentBpm (120.0);
+            f.synth.setBeatPosition (10.0);
+            f.render ({}, 1);
+            const auto now = f.synth.getSampleTime();
+            expectWithinAbsoluteError (f.synth.getBeatAtTime (now), 10.0 + (double) blockSize / sampleRate * 2.0, 1.0e-6);
+            f.synth.setCurrentBpm (60.0);
+            f.render ({}, 1);
+            expectWithinAbsoluteError (f.synth.getBeatAtTime (f.synth.getSampleTime()), 10.0 + (double) blockSize / sampleRate * 3.0, 1.0e-6,
+                                       "Tempo changes continue from the current beat");
         }
 
         beginTest ("Modulators: state, validation and removal");

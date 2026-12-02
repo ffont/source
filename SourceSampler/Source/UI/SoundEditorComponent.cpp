@@ -1083,7 +1083,8 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
         addAndMakeVisible (syncButton);
         freeRunningButton.setToggleState (SourceDefaults::lfoFreeRunning, juce::dontSendNotification);
         freeRunningButton.setTooltip ("Free running: one LFO for all the voices of the sound, which keeps running between notes "
-                                      "instead of restarting with each note (no attack; modulations of its rate don't apply)");
+                                      "instead of restarting with each note (no attack; only other free-running LFOs modulate its rate). "
+                                      "Synced, it follows the beat (the host's song position, the Link session or the BPM)");
         freeRunningButton.onClick = [this, &owner] { updateSyncVisibility(); owner.sendModulator (*this); };
         addAndMakeVisible (freeRunningButton);
         updateSyncVisibility();

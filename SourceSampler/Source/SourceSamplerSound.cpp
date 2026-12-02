@@ -1078,15 +1078,34 @@ void SourceSound::updateModulatorsSnapshot(){
     numModulatorsAtomic.store(numNew, std::memory_order_relaxed);
 }
 
-float SourceSound::getFreeRunningLfoSignal(int modulatorIndex, const Modulator& modulator, juce::int64 sampleTime, double sampleRate, double beatSeconds) noexcept{
+float SourceSound::getFreeRunningLfoSignal(int modulatorIndex, const Modulator& modulator, juce::int64 sampleTime, double sampleRate,
+                                           double beat, float rateOffset) noexcept{
     auto& lfo = freeRunningLfos[(size_t)juce::jlimit(0, maxModulators - 1, modulatorIndex)];
     if (lfo.time < 0){
         lfo.time = sampleTime;
         lfo.phase = 0.0;
         lfo.randomValue = lfo.previousRandomValue = freeRunningLfoRandom.nextFloat();
     }
-    const double rate = modulator.lfoSync ? 1.0 / (SourceHelpers::getSyncDivisionBeats(modulator.lfoSyncDivision) * beatSeconds)
-                                          : (double)modulator.lfoRate;
+    if (modulator.lfoSync){
+        // Locked to the beat clock: one cycle per division
+        const double cycles = beat / juce::jmax(1.0e-6, SourceHelpers::getSyncDivisionBeats(modulator.lfoSyncDivision));
+        const double cycle = std::floor(cycles);
+        float randomValue = lfo.randomValue;
+        if (!lfo.hasCycle || cycle > lfo.cycle || cycle < lfo.cycle - 1.0){
+            // A new cycle (or a jump of the song position): a new random value
+            lfo.previousRandomValue = lfo.hasCycle && cycle == lfo.cycle + 1.0 ? lfo.randomValue : freeRunningLfoRandom.nextFloat();
+            lfo.randomValue = randomValue = freeRunningLfoRandom.nextFloat();
+            lfo.cycle = cycle;
+            lfo.hasCycle = true;
+        } else if (cycle < lfo.cycle){
+            randomValue = lfo.previousRandomValue;  // Another voice rendering the end of the previous cycle
+        }
+        // Keep the free phase in step, so that turning sync off continues from here
+        lfo.phase = cycles - cycle;
+        lfo.time = juce::jmax(lfo.time, sampleTime);
+        return SourceHelpers::lfoSignal(modulator.lfoWaveform, cycles - cycle, randomValue);
+    }
+    const double rate = SourceHelpers::applyModulationOffset(modulator.lfoRate, rateOffset, SourceHelpers::minLfoRate, SourceHelpers::maxLfoRate, true);
     double phase = lfo.phase + rate * (double)(sampleTime - lfo.time) / juce::jmax(1.0, sampleRate);
     float randomValue = lfo.randomValue;
     if (sampleTime >= lfo.time){

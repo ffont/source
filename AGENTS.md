@@ -97,7 +97,8 @@ cmake --build build --target SourceSamplerTests SourceSampler_Standalone
   render in 32-sample chunks. Free-running LFOs keep one phase per sound (`SourceSound::getFreeRunningLfoSignal`, audio
   thread) that follows the synth's sample clock. Muted sounds keep playing silently.
 - **Tempo**: synced LFOs/steps and FX rates use `SourceSamplerSynthesiser::getCurrentBpm()` (and `SourceFxChain::setTempo`),
-  set every block by the processor.
+  set every block by the processor. Synced free-running LFOs use the synth's beat clock (`getBeatAtTime`), aligned by
+  the processor with the host's song position or the Link beat (`setCurrentBeatPosition`).
 
 ## Working conventions
 

@@ -187,6 +187,15 @@ void SourceSamplerSynthesiser::renderVoices (juce::AudioBuffer< float > &outputA
 {
     subBlockStartTime = sampleTime;
     subBlockStartSample = startSample;
+    // Beat clock: aligned with the host/Link at the start of the block, or continued at the new tempo
+    const double bpm = currentBpm.load (std::memory_order_relaxed);
+    if (hasPendingBeat || bpm != anchorBpm)
+    {
+        anchorBeat = hasPendingBeat ? pendingBeat : getBeatAtTime (sampleTime);
+        anchorTime = sampleTime;
+        anchorBpm = bpm;
+        hasPendingBeat = false;
+    }
     Synthesiser::renderVoices (outputAudio, startSample, numSamples);
     sampleTime += numSamples;  // Sub-blocks are rendered in order and cover the whole buffer
     auto block = juce::dsp::AudioBlock<float> (outputAudio);

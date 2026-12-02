@@ -137,6 +137,7 @@ private:
         float randomValue = 0.5f;
         SourceHelpers::ModulatorEnvelope envelope;
         float output = 0.0f;
+        float signal = 0.0f;  // Before min/max (0..1, glide -1..1)
     };
     struct ModulationOffset
     {
