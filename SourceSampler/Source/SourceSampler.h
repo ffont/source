@@ -216,6 +216,11 @@ public:
     /** Mutes the output (and previews). Can be called from any thread. */
     void setOutputMuted (bool muted) { outputMuted = muted; }
     bool isOutputMuted() const { return outputMuted.load(); }
+    /** Native UI preferences (saved in the global settings, message thread): show the macros strip and the keyboard. */
+    bool getShowMacros() const { return showMacros; }
+    bool getShowKeyboard() const { return showKeyboard; }
+    void setShowMacros (bool show) { showMacros = show; saveGlobalPersistentStateToFile(); }
+    void setShowKeyboard (bool show) { showKeyboard = show; saveGlobalPersistentStateToFile(); }
     /** State of the last requested preview (message thread). */
     PreviewState getPreviewState() const;
     
@@ -351,6 +356,7 @@ private:
     juce::CachedValue<bool> mpeEnabled;
     juce::CachedValue<int> mpePitchBendRange;
     juce::CachedValue<double> bpm;  // Global tempo setting (used when there is no external tempo)
+    bool showMacros = true, showKeyboard = true;  // Native UI (see setShowMacros)
     std::atomic<double> globalBpm { SourceDefaults::bpm };  // Copy of bpm for the audio thread
     std::atomic<double> currentBpm { SourceDefaults::bpm };
     std::atomic<int> tempoSource { 0 };

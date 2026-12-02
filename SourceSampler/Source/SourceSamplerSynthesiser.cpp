@@ -185,7 +185,10 @@ void SourceSamplerSynthesiser::pushControlEvent (ControlEvent event) noexcept
 
 void SourceSamplerSynthesiser::renderVoices (juce::AudioBuffer< float > &outputAudio, int startSample, int numSamples)
 {
+    subBlockStartTime = sampleTime;
+    subBlockStartSample = startSample;
     Synthesiser::renderVoices (outputAudio, startSample, numSamples);
+    sampleTime += numSamples;  // Sub-blocks are rendered in order and cover the whole buffer
     auto block = juce::dsp::AudioBlock<float> (outputAudio);
     auto blockToUse = block.getSubBlock ((size_t) startSample, (size_t) numSamples);
     auto contextToUse = juce::dsp::ProcessContextReplacing<float> (blockToUse);

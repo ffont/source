@@ -459,6 +459,47 @@ public:
             expectLessThan (TestUtils::rms (f.render ({}, 4)), 0.001f, "Bent down: min offset");
         }
 
+        beginTest ("Free-running LFOs are shared by the voices of the sound and don't restart with the notes");
+        {
+            // Square LFO at 1 Hz on the gain: full level during the first half of each cycle, silent during the second
+            auto levelOfNewNote = [&] (bool freeRunning)
+            {
+                Fixture f;
+                auto* sound = f.addSound (f.sineFile, 60);
+                expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+                const auto uuid = juce::Uuid().toString();
+                sound->addOrEditModulator (uuid, MODULATOR_TYPE_LFO, "gain", -1.0f, 0.0f, SourceHelpers::lfoSquare, 1.0f, 0.1f, 0.1f, 1.0f, 0.1f,
+                                           0.0f, false, SourceDefaults::lfoSyncDivision, SourceDefaults::lfoAttackDivision,
+                                           SourceDefaults::numSteps, SourceDefaults::stepsRate, SourceDefaults::stepsSyncLength, {}, freeRunning);
+                expect ((bool) sound->state.getChildWithProperty (SourceIDs::uuid, uuid).getProperty (SourceIDs::lfoFreeRunning) == freeRunning);
+                // A first note starts the LFO, then 0.6 s later (second half of the cycle) a new note starts
+                f.render (noteOn (60), 4);
+                f.synth.allNotesOff (0, false);
+                f.render ({}, (int) (0.6 * sampleRate / blockSize) - 4);
+                f.render (noteOn (64), 1);
+                return TestUtils::rms (f.render ({}, 4));
+            };
+            const float restarted = levelOfNewNote (false);
+            const float freeRunning = levelOfNewNote (true);
+            expectGreaterThan (restarted, 0.05f, "A normal LFO restarts with the note (first half of the cycle)");
+            expectLessThan (freeRunning, restarted * 0.01f, "A free-running LFO continues its cycle (second half)");
+
+            // Two voices of the sound started at different times have the same LFO value
+            Fixture f;
+            auto* sound = f.addSound (f.sineFile, 60);
+            expect (TestUtils::runMessageLoopUntil ([&] { return f.synth.getNumSounds() == 1; }));
+            SourceSound::Modulator lfo;
+            lfo.lfoWaveform = SourceHelpers::lfoSawUp;
+            lfo.lfoRate = 2.0f;
+            lfo.lfoFreeRunning = true;
+            const float atStart = sound->getFreeRunningLfoSignal (0, lfo, 1000, sampleRate, 0.5);
+            const float later = sound->getFreeRunningLfoSignal (0, lfo, 1000 + (juce::int64) (0.1 * sampleRate), sampleRate, 0.5);
+            expectWithinAbsoluteError (later - atStart, 0.2f, 0.001f, "The phase advances with the clock");
+            expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (0, lfo, 1000, sampleRate, 0.5), atStart, 0.001f,
+                                       "Earlier times (another voice rendering the same block) give the same values");
+            expectWithinAbsoluteError (sound->getFreeRunningLfoSignal (0, lfo, 1000 + (juce::int64) (0.1 * sampleRate), sampleRate, 0.5), later, 0.001f);
+        }
+
         beginTest ("Modulators: state, validation and removal");
         {
             Fixture f;

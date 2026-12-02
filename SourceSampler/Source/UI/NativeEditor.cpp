@@ -240,6 +240,16 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
         muteButton.setTooltip (muted ? "Unmute output" : "Mute output");
     };
     content.addAndMakeVisible (muteButton);
+    for (auto* button : { &showMacrosButton, &showKeyboardButton })
+    {
+        button->setClickingTogglesState (true);
+        button->setToggleOnColour (SourceColours::accent.darker (0.3f));  // Like the tabs: on when shown
+        content.addAndMakeVisible (button);
+    }
+    showMacrosButton.setToggleState (sourceSampler.getShowMacros(), juce::dontSendNotification);
+    showKeyboardButton.setToggleState (sourceSampler.getShowKeyboard(), juce::dontSendNotification);
+    showMacrosButton.onClick = [this] { sourceSampler.setShowMacros (showMacrosButton.getToggleState()); updateSectionVisibility(); };
+    showKeyboardButton.onClick = [this] { sourceSampler.setShowKeyboard (showKeyboardButton.getToggleState()); updateSectionVisibility(); };
     logoImage.setImage (juce::ImageCache::getFromMemory (SourceUIBinaryData::rita_aurora_hens_png, SourceUIBinaryData::rita_aurora_hens_pngSize));
     logoImage.setImagePlacement (juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid | juce::RectanglePlacement::onlyReduceInSize);
     logoImage.setTooltip ("Rita & Aurora");
@@ -407,11 +417,12 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     {
         actions.send (ACTION_SET_SOUND_ASSIGNED_NOTES, { uuid, notes.isZero() ? juce::String ("0") : notes.toString (16), "-1" });
     };
-    soundList.onEditingMappingChanged = [this] (const juce::String&) { updateMappingEditor(); };
+    soundList.onEditingMappingChanged = [this] (const juce::String&) { updateMappingEditor(); updateSectionVisibility(); };
 
     sourceSampler.state.addListener (this);
     updateFromState();
     showTab (Tab::general);
+    updateSectionVisibility();
 
     setResizable (true, true);
    #if JUCE_IOS
@@ -522,7 +533,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
             if (debugMacros == "2")
                 safe->macrosStrip.parameterEdited ({}, "timeStretch");
         });
-    //  SOURCE_DEBUG_MODULATION=1           adds modulators to the first sound (LFOs on the cutoff and pan, an envelope on
+    //  SOURCE_DEBUG_MODULATION=1           adds modulators to the first sound (LFOs on the cutoff and pan (free running), an envelope on
     //                                      the pitch, a slow LFO on the rate of the cutoff LFO, macro 1 on the pan LFO's
     //                                      max) and plays it (the knobs and sliders show the modulated values)
     if (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_MODULATION", {}) == "1")
@@ -537,7 +548,8 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
                 const auto uuid = sound.getProperty (SourceIDs::uuid).toString();
                 const auto cutoffLfo = juce::Uuid().toString(), panLfo = juce::Uuid().toString();
                 safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, cutoffLfo, MODULATOR_TYPE_LFO, "filterCutoff", "-0.5", "0.5" });
-                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, panLfo, MODULATOR_TYPE_LFO, "pan", "-0.4", "0.4" });
+                safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, panLfo, MODULATOR_TYPE_LFO, "pan", "-0.4", "0.4",  // Free running
+                                                                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "1" });
                 safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_ADSR, "pitch", "0", "0.3" });
                 safe->sendAction (ACTION_ADD_OR_UPDATE_MODULATOR, { uuid, juce::Uuid().toString(), MODULATOR_TYPE_LFO,
                                                                     ModulationTargets::makeModulatorTarget (cutoffLfo, ModulationTargets::Setting::lfoRate), "-0.3", "0.3", "0", "0.7" });
@@ -598,6 +610,13 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
             const int editNotes = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_EDIT_NOTES", "0").getIntValue();
             if (editNotes > 0 && editNotes <= safe->soundList.getNumSounds())
                 safe->soundList.setEditingMapping (safe->soundList.getItems()[(size_t) editNotes - 1].uuid);
+            //  SOURCE_DEBUG_HIDE=macros,keyboard hides those sections (without saving it in the settings)
+            const auto hide = juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_HIDE", {});
+            if (hide.contains ("macros"))
+                safe->showMacrosButton.setToggleState (false, juce::dontSendNotification);
+            if (hide.contains ("keyboard"))
+                safe->showKeyboardButton.setToggleState (false, juce::dontSendNotification);
+            safe->updateSectionVisibility();
             safe->updateFromState();
             juce::Timer::callAfterDelay (500, [safe, snapshotPath]
             {
@@ -727,7 +746,7 @@ void SourceNativeEditor::showTab (Tab tab)
     for (auto* c : std::initializer_list<juce::Component*> { &querySoundsCard, &soundList, &soundEditor })
         c->setVisible (general);
     searchPanel.setVisible (tab == Tab::search);
-    macrosStrip.setVisible (general);
+    macrosStrip.setVisible (general && showMacrosButton.getToggleState());
     fxPanel.setVisible (tab == Tab::fx);
     generalTabButton.setToggleState (general, juce::dontSendNotification);
     searchTabButton.setToggleState (tab == Tab::search, juce::dontSendNotification);
@@ -951,6 +970,23 @@ void SourceNativeEditor::updateMappingEditor()
     mappingEditor.setSound ({}, -1, {});
 }
 
+bool SourceNativeEditor::isKeyboardShown() const
+{
+    return showKeyboardButton.getToggleState() || soundList.getEditingMapping().isNotEmpty();
+}
+
+void SourceNativeEditor::updateSectionVisibility()
+{
+    showMacrosButton.setTooltip (showMacrosButton.getToggleState() ? "Hide macros" : "Show macros");
+    showKeyboardButton.setTooltip (showKeyboardButton.getToggleState() ? "Hide keyboard" : "Show keyboard");
+    macrosStrip.setVisible (currentTab == Tab::general && showMacrosButton.getToggleState());
+    const bool keyboardShown = isKeyboardShown();
+    keyboard.setVisible (keyboardShown);
+    keyboardLayoutRow.setVisible (keyboardShown);
+    if (! getLocalBounds().isEmpty())
+        resized();
+}
+
 void SourceNativeEditor::scrollKeyboardToMappedNotes()
 {
     // Start at the C at or below the lowest mapped note
@@ -1013,6 +1049,10 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     levelMeters.setBounds (header.removeFromRight (16).withSizeKeepingCentre (16, 36));
     header.removeFromRight (8);
     muteButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 30));
+    header.removeFromRight (10);
+    showKeyboardButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 30));
+    header.removeFromRight (4);
+    showMacrosButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 30));
     header.removeFromRight (10);
     const auto tabButtons = getTabButtons();
     const int tabWidth = 44;  // Icons
@@ -1081,22 +1121,25 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
    #else
     const int keyboardHeight = 64;
    #endif
-    keyboard.setBounds (b.removeFromBottom (keyboardHeight));
-    mappingEditor.setBounds (keyboard.getBounds());
-    keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 2));  // Room for keys with several sounds (stacked bands)
+    if (isKeyboardShown())
     {
-        // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
-        // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
-       #if JUCE_IOS
-        const float targetKeyWidth = 30.0f;
-       #else
-        const float targetKeyWidth = 18.0f;
-       #endif
-        const int numWhiteKeys = juce::jlimit (15, 52, juce::roundToInt ((float) keyboard.getWidth() / targetKeyWidth));
-        keyboard.setKeyWidth ((float) keyboard.getWidth() / (float) numWhiteKeys);
-        scrollKeyboardToMappedNotes();
+        keyboard.setBounds (b.removeFromBottom (keyboardHeight));
+        mappingEditor.setBounds (keyboard.getBounds());
+        keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 2));  // Room for keys with several sounds (stacked bands)
+        {
+            // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
+            // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
+           #if JUCE_IOS
+            const float targetKeyWidth = 30.0f;
+           #else
+            const float targetKeyWidth = 18.0f;
+           #endif
+            const int numWhiteKeys = juce::jlimit (15, 52, juce::roundToInt ((float) keyboard.getWidth() / targetKeyWidth));
+            keyboard.setKeyWidth ((float) keyboard.getWidth() / (float) numWhiteKeys);
+            scrollKeyboardToMappedNotes();
+        }
+        b.removeFromBottom (8);
     }
-    b.removeFromBottom (8);
 
     // The other tabs use all the space between the header and the keyboard
     searchPanel.setBounds (b);
@@ -1107,8 +1150,11 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     // on the right. Portrait: the quick search card, then the list of sounds and the sound editor.
     const int gap = 8;
     // Macros at the top
-    macrosStrip.setBounds (b.removeFromTop (MacrosStrip::preferredHeight));
-    b.removeFromTop (gap);
+    if (showMacrosButton.getToggleState())
+    {
+        macrosStrip.setBounds (b.removeFromTop (MacrosStrip::preferredHeight));
+        b.removeFromTop (gap);
+    }
     juce::Rectangle<int> listArea, editorArea;
     if (portrait)
     {

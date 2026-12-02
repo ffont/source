@@ -322,6 +322,7 @@ private:
         LabelledSlider rate { "Rate" }, lfoAttack { "Attack" };
         LabelledCombo rateDivision { "Rate" }, attackDivision { "Attack" };
         juce::TextButton syncButton { "Sync" };
+        juce::ToggleButton freeRunningButton { "Free" };  // LFOs: one LFO for all the voices of the sound
         LabelledSlider numSteps { "Steps" }, stepsRate { "Rate" };
         LabelledCombo stepsLength { "Cycle" };
         StepsEditor stepsEditor;

@@ -426,6 +426,8 @@ void SourceSamplerVoice::resetModulators (SourceSamplerSound* sound)
         modulatorState.output = 0.0f;
     }
     modulatorNoteCounter.fetch_add (1, std::memory_order_release);
+    if (auto* synth = static_cast<SourceSamplerSynthesiser*> (sound->getSourceSound()->getSampler()))
+        chunkSampleTime = synth->getSampleTime();  // The note starts at the next sample to render
     samplesSinceLastHistoryPoint = modulatorSampleRate / modulatorHistoryRate;  // Write the first point now
     updateModulators (sound, 0);  // Outputs at the start of the note
 }
@@ -487,7 +489,12 @@ void SourceSamplerVoice::updateModulators (SourceSamplerSound* sound, int numSam
         const auto& modulator = *current;
         auto& modulatorState = modulatorStates[(size_t) i];
         float signal = 0.0f;
-        if (modulator.type == SourceHelpers::ModulatorType::lfo)
+        if (modulator.type == SourceHelpers::ModulatorType::lfo && modulator.lfoFreeRunning)
+        {
+            // Shared by all the voices of the sound, at its own rate (modulations of its rate and attack don't apply)
+            signal = sound->getSourceSound()->getFreeRunningLfoSignal (i, modulators[(size_t) i], chunkSampleTime, modulatorSampleRate, beatSeconds);
+        }
+        else if (modulator.type == SourceHelpers::ModulatorType::lfo)
         {
             signal = SourceHelpers::lfoSignal (modulator.lfoWaveform, modulatorState.phase, modulatorState.randomValue);
             // Synced LFOs: one cycle per note division, attack in note divisions
@@ -582,9 +589,14 @@ void SourceSamplerVoice::renderNextBlock (juce::AudioBuffer<float>& outputBuffer
         return;
     // Sounds with modulators are rendered in small chunks so that the modulations are updated often
     const int chunkSize = (sound->getSourceSound()->hasModulators() || numModulators > 0) ? modulatorChunkSize : numSamples;
+    // Time of the synth's sample clock of the first sample of the output buffer (free-running LFOs)
+    juce::int64 bufferStartTime = 0;
+    if (auto* synth = static_cast<SourceSamplerSynthesiser*> (sound->getSourceSound()->getSampler()))
+        bufferStartTime = synth->getSubBlockStartTime() - synth->getSubBlockStartSample();
     while (numSamples > 0 && getCurrentlyPlayingSound() != nullptr)
     {
         const int numChunkSamples = juce::jmin (chunkSize, numSamples);
+        chunkSampleTime = bufferStartTime + startSample;
         renderChunk (outputBuffer, startSample, numChunkSamples);
         startSample += numChunkSamples;
         numSamples -= numChunkSamples;

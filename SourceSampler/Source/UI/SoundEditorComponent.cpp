@@ -938,6 +938,10 @@ void ModulatorsComponent::ModulatorRow::updateSyncVisibility()
     lfoAttack.setVisible (! sync);
     rateDivision.setVisible (sync);
     attackDivision.setVisible (sync);
+    // Free-running LFOs don't restart with the notes, so they have no attack
+    const bool freeRunning = freeRunningButton.getToggleState();
+    lfoAttack.setEnabled (! freeRunning);
+    attackDivision.setEnabled (! freeRunning);
 }
 
 void ModulatorsComponent::Row::setTargets (const juce::StringArray& names, const juce::StringArray& displayNames, int numSoundParameters)
@@ -1075,6 +1079,11 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
         syncButton.setTooltip ("Sync the LFO to the tempo (Ableton Link, the host or the BPM next to the voices)");
         syncButton.onClick = [this, &owner] { updateSyncVisibility(); owner.sendModulator (*this); };
         addAndMakeVisible (syncButton);
+        freeRunningButton.setToggleState (SourceDefaults::lfoFreeRunning, juce::dontSendNotification);
+        freeRunningButton.setTooltip ("Free running: one LFO for all the voices of the sound, which keeps running between notes "
+                                      "instead of restarting with each note (no attack; modulations of its rate don't apply)");
+        freeRunningButton.onClick = [this, &owner] { updateSyncVisibility(); owner.sendModulator (*this); };
+        addAndMakeVisible (freeRunningButton);
         updateSyncVisibility();
     }
     else if (type == SourceHelpers::ModulatorType::steps)
@@ -1290,7 +1299,10 @@ void ModulatorsComponent::ModulatorRow::resized()
 
     if (type == SourceHelpers::ModulatorType::lfo)
     {
-        const auto rateBounds = centred (line3.removeFromLeft (halfWidth), 22);
+        // Rate | attack | free running (which disables the attack)
+        freeRunningButton.setBounds (centred (line3.removeFromRight (56), 22));
+        line3.removeFromRight (4);
+        const auto rateBounds = centred (line3.removeFromLeft (line3.getWidth() / 2), 22);
         const auto attackBounds = centred (line3, 22);
         rate.setBounds (rateBounds);
         rateDivision.setBounds (rateBounds);
@@ -1393,7 +1405,8 @@ void ModulatorsComponent::sendModulator (ModulatorRow& row)
         juce::String (row.lfoAttack.slider.getValue()), row.syncButton.getToggleState() ? "1" : "0",
         juce::String (juce::jmax (0, row.rateDivision.combo.getSelectedItemIndex())), juce::String (juce::jmax (0, row.attackDivision.combo.getSelectedItemIndex())),
         juce::String ((int) row.numSteps.slider.getValue()), juce::String (row.stepsRate.slider.getValue()),
-        juce::String (juce::jmax (0, row.stepsLength.combo.getSelectedItemIndex())), SourceHelpers::formatStepValues (row.stepsEditor.getValues()) });
+        juce::String (juce::jmax (0, row.stepsLength.combo.getSelectedItemIndex())), SourceHelpers::formatStepValues (row.stepsEditor.getValues()),
+        row.freeRunningButton.getToggleState() ? "1" : "0" });
 }
 
 void ModulatorsComponent::updateFromState (const juce::String& soundUUID, const juce::ValueTree& soundState, bool mpeEnabled)
@@ -1565,9 +1578,11 @@ void ModulatorsComponent::updateModulatorRow (ModulatorRow& modulatorRow, const 
         row->stepsLength.combo.setSelectedItemIndex ((int) state.getProperty (SourceIDs::stepsSyncLength, SourceDefaults::stepsSyncLength), juce::dontSendNotification);
         row->stepsEditor.setValues (SourceHelpers::parseStepValues (state.getProperty (SourceIDs::stepValues).toString()), (int) row->numSteps.slider.getValue());
         const bool sync = state.getProperty (SourceIDs::lfoSync, SourceDefaults::lfoSync);
-        if (sync != row->syncButton.getToggleState())
+        const bool freeRunning = state.getProperty (SourceIDs::lfoFreeRunning, SourceDefaults::lfoFreeRunning);
+        if (sync != row->syncButton.getToggleState() || freeRunning != row->freeRunningButton.getToggleState())
         {
             row->syncButton.setToggleState (sync, juce::dontSendNotification);
+            row->freeRunningButton.setToggleState (freeRunning, juce::dontSendNotification);
             row->updateSyncVisibility();
         }
 }

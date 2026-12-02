@@ -151,6 +151,7 @@ private:
     std::array<ModulationOffset, SourceSound::maxModulators> modulationOffsets;
     int numModulationOffsets = 0;
     double modulatorSampleRate = 44100.0;
+    juce::int64 chunkSampleTime = 0;  // Synth's sample clock at the start of the chunk being rendered (free-running LFOs)
     double samplesSinceLastHistoryPoint = 0.0;
     juce::Random modulatorRandom;
     std::array<std::array<std::atomic<float>, modulatorHistorySize>, SourceSound::maxModulators> modulatorHistory {};

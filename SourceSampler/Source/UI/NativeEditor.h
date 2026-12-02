@@ -185,6 +185,11 @@ private:
     double lastMemoryCheckTime = 0.0;
     juce::int64 memoryBytes = -1;
     IconButton muteButton { "Mute output", IconButton::Icon::speaker };
+    // Show/hide the macros strip and the keyboard (in the header, saved in the global settings)
+    IconButton showMacrosButton { "Hide macros", IconButton::Icon::knob };
+    IconButton showKeyboardButton { "Hide keyboard", IconButton::Icon::piano };
+    void updateSectionVisibility();
+    bool isKeyboardShown() const;  // Shown, or the notes of a sound are being edited (on the keyboard)
 
     // Sounds
     SoundListComponent soundList;

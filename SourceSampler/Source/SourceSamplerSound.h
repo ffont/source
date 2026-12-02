@@ -258,6 +258,7 @@ public:
         bool lfoSync = false;
         int lfoSyncDivision = 8;  // Index in SourceHelpers::getSyncDivisions (synced LFOs)
         int lfoAttackDivision = 0;  // Index in SourceHelpers::getSyncAttackNames (synced LFOs)
+        bool lfoFreeRunning = false;  // One LFO for all the voices of the sound (see getFreeRunningLfoSignal)
         int numSteps = 8;
         float stepsRate = 0.25f;  // Cycles per second (free steps)
         int stepsSyncLength = 4;  // Index in SourceHelpers::getStepsCycleLengths (synced steps)
@@ -278,7 +279,8 @@ public:
                             float lfoAttack = SourceDefaults::lfoAttack, bool lfoSync = SourceDefaults::lfoSync,
                             int lfoSyncDivision = SourceDefaults::lfoSyncDivision, int lfoAttackDivision = SourceDefaults::lfoAttackDivision,
                             int numSteps = SourceDefaults::numSteps, float stepsRate = SourceDefaults::stepsRate,
-                            int stepsSyncLength = SourceDefaults::stepsSyncLength, const juce::String& stepValues = {});
+                            int stepsSyncLength = SourceDefaults::stepsSyncLength, const juce::String& stepValues = {},
+                            bool lfoFreeRunning = SourceDefaults::lfoFreeRunning);
     void removeModulator(const juce::String& uuid);
     void updateModulatorsSnapshot();  // Message thread: rebuilds the copy of the modulators used by the audio thread
     /** Converts the modulation of older versions: the parameters mod2CutoffAmt, mod2GainAmt, mod2PitchAmt,
@@ -290,6 +292,12 @@ public:
         updated (dest is then not modified and the caller should keep using its previous copy). */
     int copyModulators(Modulators& dest) noexcept;
     bool hasModulators() const noexcept { return numModulatorsAtomic.load (std::memory_order_relaxed) > 0; }
+    /** Audio thread: the signal (0..1) of a free-running LFO (the modulator with the given index) at the given time of
+        the synth's sample clock (SourceSamplerSynthesiser::getSampleTime). Free-running LFOs are not restarted by
+        notes: all the voices of the sound share one phase, which keeps advancing at the LFO's own (unmodulated) rate
+        between notes, and they have no attack. Voices can ask for times before the latest one (each voice renders the
+        whole block in turn), these are computed backwards from it. */
+    float getFreeRunningLfoSignal (int modulatorIndex, const Modulator& modulator, juce::int64 sampleTime, double sampleRate, double beatSeconds) noexcept;
     /** Maximum number of MIDI CC mappings per sound (modulators have their own limit, maxModulators). */
     static constexpr int maxMidiCCMappings = 16;
     int getNumModulators() const;
@@ -426,6 +434,14 @@ private:
     std::atomic<int> numModulatorsAtomic { 0 };
     std::atomic<bool> mutedFlag { false };
     juce::SpinLock modulatorsLock;
+    struct FreeRunningLfo  // Audio thread only
+    {
+        double phase = 0.0;
+        juce::int64 time = -1;  // Of the phase (-1: not started)
+        float randomValue = 0.5f, previousRandomValue = 0.5f;  // Of the current and previous cycles (random waveform)
+    };
+    std::array<FreeRunningLfo, maxModulators> freeRunningLfos;
+    juce::Random freeRunningLfoRandom;
     
     JUCE_DECLARE_WEAK_REFERENCEABLE (SourceSound)
     juce::WeakReference<SourceSound> weakThis;  // Created in the message thread so it can be safely copied from other threads

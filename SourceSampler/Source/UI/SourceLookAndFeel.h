@@ -369,7 +369,7 @@ inline void drawSimilarIcon (juce::Graphics& g, juce::Rectangle<float> bounds)
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { play, stop, remove, previous, next, retry, speaker, speakerMuted, similar, piano, trash };
+    enum class Icon { play, stop, remove, previous, next, retry, speaker, speakerMuted, similar, piano, trash, knob };
 
     IconButton (const juce::String& name, Icon iconToUse) : juce::Button (name), icon (iconToUse)
     {
@@ -386,11 +386,14 @@ public:
         }
     }
 
+    /** The background of the button when its toggle state is on (default: the warning colour, e.g. mute). */
+    void setToggleOnColour (juce::Colour colour) { toggleOnColour = colour; repaint(); }
+
     void paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown) override
     {
         auto bounds = getLocalBounds().toFloat().reduced (0.5f);
         // Toggle buttons that are on (e.g. mute) are highlighted
-        const auto background = backgroundOverride.value_or (getToggleState() ? SourceColours::warning.darker (0.2f) : SourceColours::control);
+        const auto background = backgroundOverride.value_or (getToggleState() ? toggleOnColour : SourceColours::control);
         g.setColour (isButtonDown ? SourceColours::accent : (isMouseOver ? background.brighter (0.15f) : background));
         g.fillRoundedRectangle (bounds, 4.0f);
 
@@ -410,6 +413,17 @@ public:
             case Icon::piano:
                 drawPianoIcon (g, iconBounds.expanded (iconBounds.getWidth() * 0.25f, 0.0f));
                 break;
+            case Icon::knob:
+            {
+                // A knob: a circle with its pointer
+                const auto k = iconBounds.expanded (iconBounds.getWidth() * 0.12f);
+                g.drawEllipse (k.reduced (0.75f), 1.5f);
+                const auto c = k.getCentre();
+                const float angle = juce::MathConstants<float>::pi * 0.25f;
+                const float r = k.getWidth() * 0.5f - 1.5f;
+                g.drawLine (c.x, c.y, c.x + r * std::sin (angle), c.y - r * std::cos (angle), 1.5f);
+                break;
+            }
             case Icon::trash:
                 drawTrashIcon (g, iconBounds.expanded (iconBounds.getWidth() * 0.1f));
                 break;
@@ -490,6 +504,7 @@ public:
 
 private:
     std::optional<juce::Colour> backgroundOverride;
+    juce::Colour toggleOnColour { SourceColours::warning.darker (0.2f) };
     Icon icon;
 };
 

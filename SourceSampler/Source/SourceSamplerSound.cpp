@@ -918,7 +918,8 @@ void SourceSound::convertLegacyModulationParameters(juce::ValueTree& soundState)
 void SourceSound::addOrEditModulator(const juce::String& uuid, const juce::String& type, const juce::String& parameterName, float minRange, float maxRange,
                                      int lfoWaveform, float lfoRate, float attack, float decay, float sustain, float release,
                                      float lfoAttack, bool lfoSync, int lfoSyncDivision, int lfoAttackDivision,
-                                     int numSteps, float stepsRate, int stepsSyncLength, const juce::String& stepValues){
+                                     int numSteps, float stepsRate, int stepsSyncLength, const juce::String& stepValues,
+                                     bool lfoFreeRunning){
     if (SourceHelpers::modulatorTypeFromName(type) == SourceHelpers::ModulatorType::numTypes){
         DBG("Invalid modulator type " << type);
         return;
@@ -967,6 +968,7 @@ void SourceSound::addOrEditModulator(const juce::String& uuid, const juce::Strin
         modulator.setProperty(SourceIDs::lfoSync, lfoSync, nullptr);
         modulator.setProperty(SourceIDs::lfoSyncDivision, lfoSyncDivision, nullptr);
         modulator.setProperty(SourceIDs::lfoAttackDivision, lfoAttackDivision, nullptr);
+        modulator.setProperty(SourceIDs::lfoFreeRunning, lfoFreeRunning, nullptr);
         setStepsProperties(modulator);
         state.addChild(modulator, -1, nullptr);
     } else {
@@ -974,6 +976,7 @@ void SourceSound::addOrEditModulator(const juce::String& uuid, const juce::Strin
         modulator.setProperty(SourceIDs::lfoSync, lfoSync, nullptr);
         modulator.setProperty(SourceIDs::lfoSyncDivision, lfoSyncDivision, nullptr);
         modulator.setProperty(SourceIDs::lfoAttackDivision, lfoAttackDivision, nullptr);
+        modulator.setProperty(SourceIDs::lfoFreeRunning, lfoFreeRunning, nullptr);
         setStepsProperties(modulator);
         modulator.setProperty(SourceIDs::modulatorType, type, nullptr);
         modulator.setProperty(SourceIDs::parameterName, parameterName, nullptr);
@@ -1060,6 +1063,7 @@ void SourceSound::updateModulatorsSnapshot(){
         modulator.lfoSync = child.getProperty(SourceIDs::lfoSync, SourceDefaults::lfoSync);
         modulator.lfoSyncDivision = child.getProperty(SourceIDs::lfoSyncDivision, SourceDefaults::lfoSyncDivision);
         modulator.lfoAttackDivision = child.getProperty(SourceIDs::lfoAttackDivision, SourceDefaults::lfoAttackDivision);
+        modulator.lfoFreeRunning = child.getProperty(SourceIDs::lfoFreeRunning, SourceDefaults::lfoFreeRunning);
         modulator.numSteps = child.getProperty(SourceIDs::numSteps, SourceDefaults::numSteps);
         modulator.stepsRate = child.getProperty(SourceIDs::stepsRate, SourceDefaults::stepsRate);
         modulator.stepsSyncLength = child.getProperty(SourceIDs::stepsSyncLength, SourceDefaults::stepsSyncLength);
@@ -1072,6 +1076,34 @@ void SourceSound::updateModulatorsSnapshot(){
     modulators = newModulators;
     numModulators = numNew;
     numModulatorsAtomic.store(numNew, std::memory_order_relaxed);
+}
+
+float SourceSound::getFreeRunningLfoSignal(int modulatorIndex, const Modulator& modulator, juce::int64 sampleTime, double sampleRate, double beatSeconds) noexcept{
+    auto& lfo = freeRunningLfos[(size_t)juce::jlimit(0, maxModulators - 1, modulatorIndex)];
+    if (lfo.time < 0){
+        lfo.time = sampleTime;
+        lfo.phase = 0.0;
+        lfo.randomValue = lfo.previousRandomValue = freeRunningLfoRandom.nextFloat();
+    }
+    const double rate = modulator.lfoSync ? 1.0 / (SourceHelpers::getSyncDivisionBeats(modulator.lfoSyncDivision) * beatSeconds)
+                                          : (double)modulator.lfoRate;
+    double phase = lfo.phase + rate * (double)(sampleTime - lfo.time) / juce::jmax(1.0, sampleRate);
+    float randomValue = lfo.randomValue;
+    if (sampleTime >= lfo.time){
+        // Forwards: advance the shared phase (a new random value for each new cycle)
+        if (phase >= 1.0){
+            phase -= std::floor(phase);
+            lfo.previousRandomValue = lfo.randomValue;
+            lfo.randomValue = randomValue = freeRunningLfoRandom.nextFloat();
+        }
+        lfo.phase = phase;
+        lfo.time = sampleTime;
+    } else if (phase < 0.0){
+        // Backwards, in the previous cycle
+        phase -= std::floor(phase);
+        randomValue = lfo.previousRandomValue;
+    }
+    return SourceHelpers::lfoSignal(modulator.lfoWaveform, phase, randomValue);
 }
 
 int SourceSound::copyModulators(Modulators& dest) noexcept{

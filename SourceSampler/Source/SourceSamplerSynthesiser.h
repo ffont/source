@@ -64,6 +64,13 @@ public:
     /** Current tempo (used by synced LFOs). */
     void setCurrentBpm (double newBpm) noexcept { currentBpm.store (newBpm, std::memory_order_relaxed); fxChain.setTempo (newBpm); }
     double getCurrentBpm() const noexcept { return currentBpm.load (std::memory_order_relaxed); }
+    /** Audio thread: a clock of the samples rendered since the synth was created (free-running LFOs follow it). The
+        time of the first sample of the sub-block being rendered (between MIDI events) is getSubBlockStartTime(), and
+        that sample is getSubBlockStartSample() of the output buffer. Outside rendering (note-ons), getSampleTime() is
+        the time of the next sample to render. */
+    juce::int64 getSampleTime() const noexcept { return sampleTime; }
+    juce::int64 getSubBlockStartTime() const noexcept { return subBlockStartTime; }
+    int getSubBlockStartSample() const noexcept { return subBlockStartSample; }
     
     static constexpr auto maxNumVoices = 16;
     void setSamplerVoices(int nVoices);
@@ -97,6 +104,8 @@ private:
     std::array<ControlEvent, controlEventsFifoSize> controlEvents;
     std::atomic<int> globalMidiInChannel { 0 };
     std::atomic<double> currentBpm { SourceDefaults::bpm };
+    juce::int64 sampleTime = 0, subBlockStartTime = 0;  // Audio thread
+    int subBlockStartSample = 0;
     std::atomic<bool> mpeEnabled { SourceDefaults::mpeEnabled };
     std::atomic<int> mpePitchBendRange { SourceDefaults::mpePitchBendRange };
     // Last per-channel MPE values (MPE controllers send these right before the note-on on the note's channel)

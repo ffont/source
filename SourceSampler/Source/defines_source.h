@@ -174,7 +174,7 @@
 #define ACTION_SET_MPE_SETTINGS "/set_mpe_settings"  // enabled (0/1);perNotePitchBendRange (semitones)
 
 // Modulator actions (modulators are internal signals, LFO or ADSR, that modulate a sound parameter per voice)
-#define ACTION_ADD_OR_UPDATE_MODULATOR "/add_or_update_modulator"  // soundUUID;modulatorUUID;type;parameterName;minRange;maxRange;lfoWaveform;lfoRate;attack;decay;sustain;release;lfoAttack;sync;lfoSyncDivision;lfoAttackDivision;numSteps;stepsRate;stepsSyncLength;stepValues (comma separated)
+#define ACTION_ADD_OR_UPDATE_MODULATOR "/add_or_update_modulator"  // soundUUID;modulatorUUID;type;parameterName;minRange;maxRange;lfoWaveform;lfoRate;attack;decay;sustain;release;lfoAttack;sync;lfoSyncDivision;lfoAttackDivision;numSteps;stepsRate;stepsSyncLength;stepValues (comma separated);lfoFreeRunning
 #define ACTION_REMOVE_MODULATOR "/remove_modulator"  // soundUUID;modulatorUUID
 #define MODULATOR_TYPE_LFO "lfo"
 #define MODULATOR_TYPE_ADSR "adsr"
@@ -318,6 +318,7 @@ inline float lfoAttack = 0.0f;  // Seconds for the LFO rate to go from 0 Hz to i
 inline bool lfoSync = false;  // Rate and attack as note divisions of the tempo
 inline int lfoSyncDivision = 8;  // "1/4" (see SourceHelpers::getSyncDivisions)
 inline int lfoAttackDivision = 0;  // Off (see SourceHelpers::getSyncAttackNames)
+inline bool lfoFreeRunning = false;  // One LFO for all the voices of the sound (not restarted with each note)
 inline int numSteps = 8;
 inline float stepsRate = 0.25f;  // Cycles (whole sequence) per second
 inline int stepsSyncLength = 4;  // "1 bar" (see SourceHelpers::getStepsCycleLengths)
@@ -388,6 +389,8 @@ DECLARE_ID (soundsDownloadLocation)
 DECLARE_ID (presetFilesLocation)
 DECLARE_ID (tmpFilesLocation)
 DECLARE_ID (pluginVersion)
+DECLARE_ID (showMacros)  // Global settings: the native UI shows the macros strip
+DECLARE_ID (showKeyboard)  // and the on-screen keyboard (with the keyboard layout row)
 
 DECLARE_ID (reverbRoomSize)
 DECLARE_ID (reverbDamping)
@@ -421,6 +424,7 @@ DECLARE_ID (lfoAttack)
 DECLARE_ID (lfoSync)
 DECLARE_ID (lfoSyncDivision)
 DECLARE_ID (lfoAttackDivision)
+DECLARE_ID (lfoFreeRunning)
 DECLARE_ID (numSteps)
 DECLARE_ID (muted)
 DECLARE_ID (stepsRate)

@@ -857,6 +857,8 @@ void SourceSampler::saveGlobalPersistentStateToFile()
     settings.setProperty(SourceIDs::mpeEnabled, mpeEnabled.get(), nullptr);
     settings.setProperty(SourceIDs::mpePitchBendRange, mpePitchBendRange.get(), nullptr);
     settings.setProperty(SourceIDs::bpm, bpm.get(), nullptr);
+    settings.setProperty(SourceIDs::showMacros, showMacros, nullptr);
+    settings.setProperty(SourceIDs::showKeyboard, showKeyboard, nullptr);
     settings.setProperty(SourceIDs::pluginVersion, juce::String(ProjectInfo::versionString), nullptr);
     
     std::unique_ptr<juce::XmlElement> xml (settings.createXml());
@@ -903,6 +905,8 @@ void SourceSampler::loadGlobalPersistentStateFromFile()
             freesoundRefreshToken = settings.getProperty(SourceIDs::freesoundRefreshToken).toString();
             freesoundTokenExpiresAt = (juce::int64) settings.getProperty(SourceIDs::freesoundTokenExpiresAt, 0);
             freesoundUsername = settings.getProperty(SourceIDs::freesoundUsername).toString();
+            showMacros = (bool)settings.getProperty(SourceIDs::showMacros, true);
+            showKeyboard = (bool)settings.getProperty(SourceIDs::showKeyboard, true);
         }
     }
 }
@@ -1469,7 +1473,8 @@ void SourceSampler::actionListenerCallback (const juce::String &message)
                                       floatParam(12, SourceDefaults::lfoAttack), floatParam(13, SourceDefaults::lfoSync ? 1.0f : 0.0f) != 0.0f,
                                       (int)floatParam(14, (float)SourceDefaults::lfoSyncDivision), (int)floatParam(15, (float)SourceDefaults::lfoAttackDivision),
                                       (int)floatParam(16, (float)SourceDefaults::numSteps), floatParam(17, SourceDefaults::stepsRate),
-                                      (int)floatParam(18, (float)SourceDefaults::stepsSyncLength), parameters.size() > 19 ? parameters[19] : juce::String());
+                                      (int)floatParam(18, (float)SourceDefaults::stepsSyncLength), parameters.size() > 19 ? parameters[19] : juce::String(),
+                                      floatParam(20, SourceDefaults::lfoFreeRunning ? 1.0f : 0.0f) != 0.0f);
         }
     }
     else if (actionName == ACTION_REMOVE_MODULATOR){
