@@ -34,7 +34,7 @@ controller, Python bindings): `elk_platform/`, `SourceShepherdPush2Controller/`,
 - `Source/UI/`: native editor. `NativeEditor` (header, tabs, General tab), `SoundEditorComponent` (sound parameters and
   the Modulators list with scopes and, below it, the MIDI CC mappings section), `SoundListComponent`, `SearchPanel` +
   `SoundMapComponent`, `FxPanel`, `SettingsPanel` (iPad: audio/MIDI and Link), `SourceLookAndFeel.h` (colours, cards,
-  icon buttons).
+  icon buttons, bar sliders: `SourceControls::makeBar`).
 - `Tests/`: JUCE unit tests (one executable, `SourceSamplerTests`). `SamplerRenderTests.cpp` renders audio through the
   real synth with a generated sine file; `HelpersTests.cpp` covers pure helpers.
 - `3rdParty/`: submodules (JUCE, signalsmith-stretch, link, ...). `Builds/` and `SourceSampler.jucer` are legacy.

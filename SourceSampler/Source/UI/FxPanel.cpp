@@ -104,8 +104,7 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
                 control->label.setFont (juce::Font (juce::FontOptions (12.0f)));
                 effect->card->addAndMakeVisible (control->label);
                 auto& slider = control->slider;
-                slider.setSliderStyle (juce::Slider::LinearHorizontal);
-                slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 18);
+                SourceControls::makeBar (slider);
                 slider.setRange (info.minValue, info.maxValue, info.interval);
                 if (info.skewMidPoint > 0.0f)
                     slider.setSkewFactorFromMidPoint (info.skewMidPoint);
@@ -173,8 +172,7 @@ FxPanel::FxPanel (SourceActionSender actionSender) : actions (std::move (actionS
         control.label.setColour (juce::Label::textColourId, SourceColours::dimText);
         control.label.setFont (juce::Font (juce::FontOptions (12.0f)));
         reverbCard.addAndMakeVisible (control.label);
-        control.slider.setSliderStyle (juce::Slider::LinearHorizontal);
-        control.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 18);
+        SourceControls::makeBar (control.slider);
         control.slider.setRange (0.0, 1.0, 0.01);
         control.slider.onValueChange = [this, &control]
         {

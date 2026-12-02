@@ -176,7 +176,7 @@ private:
             // Min and max: the values of the parameter when the macro is at 0 and at 1 (in the parameter's units)
             for (auto* slider : { &minSlider, &maxSlider })
             {
-                slider->setSliderStyle (juce::Slider::LinearBar);
+                SourceControls::makeBar (*slider);
                 slider->setRange (0.0, 1.0, 0.001);
                 slider->textFromValueFunction = [this] (double value) { return MacrosStrip::getValueText (mapping, (float) value); };
                 slider->onValueChange = [this]

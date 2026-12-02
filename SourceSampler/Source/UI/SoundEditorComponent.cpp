@@ -539,8 +539,8 @@ ParameterControl::ParameterControl (const SoundParameterInfo& infoToUse, std::fu
     }
     else
     {
-        slider = std::make_unique<TouchSafeSlider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-        slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 18);
+        slider = std::make_unique<TouchSafeSlider>();
+        SourceControls::makeBar (*slider);
         juce::NormalisableRange<double> range (info.minValue, info.maxValue, info.isInt ? 1.0 : 0.0);
         const juce::String name (info.name);
         if (name == "filterCutoff" || name == "freezePlayheadSpeed" || name == "loopXFadeNSamples")
@@ -880,8 +880,7 @@ ModulatorsComponent::LabelledSlider::LabelledSlider (const juce::String& name)
     label.setColour (juce::Label::textColourId, SourceColours::dimText);
     label.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (label);
-    slider.setSliderStyle (juce::Slider::LinearHorizontal);
-    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 18);
+    SourceControls::makeBar (slider);
     addAndMakeVisible (slider);
 }
 
@@ -1056,12 +1055,10 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
         setUp (rate, SourceHelpers::minLfoRate, SourceHelpers::maxLfoRate, 0.01, SourceDefaults::lfoRate, "LFO rate (Hz)");
         rate.slider.setSkewFactorFromMidPoint (2.0);
         rate.slider.setTextValueSuffix (" Hz");
-        rate.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 18);
         setUp (lfoAttack, 0.0, SourceHelpers::maxModulatorEnvelopeTime, 0.01, SourceDefaults::lfoAttack,
                "Time for the LFO to speed up from 0 Hz to its rate after the note starts (exponential, seconds)");
         lfoAttack.slider.setSkewFactorFromMidPoint (1.0);
         lfoAttack.slider.setTextValueSuffix (" s");
-        lfoAttack.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 18);
 
         // Synced: rate and attack as note divisions of the tempo
         for (const auto& division : SourceHelpers::getSyncDivisions())
@@ -1100,7 +1097,6 @@ ModulatorsComponent::ModulatorRow::ModulatorRow (ModulatorsComponent& owner, Sou
         stepsRate.slider.setSkewFactorFromMidPoint (0.5);
         stepsRate.slider.setTextValueSuffix (" Hz");
         stepsRate.slider.setNumDecimalPlacesToDisplay (3);
-        stepsRate.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 18);
         for (const auto& length : SourceHelpers::getStepsCycleLengths())
             stepsLength.combo.addItem (length.name, stepsLength.combo.getNumItems() + 1);
         stepsLength.combo.setSelectedItemIndex (SourceDefaults::stepsSyncLength, juce::dontSendNotification);

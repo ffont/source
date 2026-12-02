@@ -113,6 +113,8 @@ public:
         label->setColour (juce::TextEditor::textColourId, SourceColours::text);
         label->setColour (juce::TextEditor::backgroundColourId, SourceColours::control);
         label->setFont (juce::Font (juce::FontOptions (12.0f)));
+        if (slider.isBar())
+            label->setColour (juce::Label::backgroundColourId, juce::Colours::transparentBlack);  // The bar is drawn below it
         return label;
     }
 
@@ -161,8 +163,13 @@ public:
     void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                            float maxSliderPos, juce::Slider::SliderStyle style, juce::Slider& slider) override
     {
-        juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
         auto* touchSlider = dynamic_cast<TouchSafeSlider*> (&slider);
+        if (slider.isBar() && slider.isHorizontal())
+        {
+            drawBarSlider (g, juce::Rectangle<int> (x, y, width, height).toFloat(), sliderPos, slider, touchSlider);
+            return;
+        }
+        juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
         if (touchSlider == nullptr || slider.isBar() || slider.isTwoValue() || slider.isThreeValue())
             return;
         const float trackWidth = juce::jmin (6.0f, slider.isHorizontal() ? (float) height * 0.25f : (float) width * 0.25f);
@@ -173,6 +180,24 @@ public:
                                                      : juce::Point<float> ((float) x + (float) width * 0.5f, position);
             drawModulationDot (g, point, juce::jmax (4.0f, trackWidth * 1.1f), dot.colour);  // Smaller than the thumb
         }
+    }
+
+    /** Bar sliders (SourceControls::makeBar): a dark bar filled up to the value (from 0 for ranges around 0, like pan),
+        with the value written on it, and the modulated values as dots along its bottom edge. */
+    static void drawBarSlider (juce::Graphics& g, juce::Rectangle<float> bounds, float sliderPos, juce::Slider& slider, TouchSafeSlider* touchSlider)
+    {
+        const float alpha = slider.isEnabled() ? 1.0f : 0.4f;
+        g.setColour (SourceColours::background.withAlpha (0.6f * alpha));
+        g.fillRoundedRectangle (bounds, 3.0f);
+        const auto range = slider.getRange();
+        const float from = range.getStart() < 0.0 && range.getEnd() > 0.0 ? (float) slider.getPositionOfValue (0.0) : bounds.getX();
+        auto fill = juce::Rectangle<float>::leftTopRightBottom (juce::jmin (from, sliderPos), bounds.getY(), juce::jmax (from, sliderPos), bounds.getBottom());
+        g.setColour (SourceColours::accent.withAlpha (0.4f * alpha));
+        g.fillRoundedRectangle (fill.getIntersection (bounds), 3.0f);
+        if (touchSlider == nullptr)
+            return;
+        for (const auto& dot : touchSlider->getModulationDots())
+            drawModulationDot (g, { (float) slider.getPositionOfValue (dot.value), bounds.getBottom() - 3.0f }, 4.0f, dot.colour);
     }
 
     static void drawModulationDot (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour colour)
@@ -197,6 +222,14 @@ namespace SourceControls
         slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
         slider.setMouseDragSensitivity (160);
         slider.setViewportIgnoreDragFlag (true);  // Dragging a knob must not scroll the panel it is in
+    }
+
+    /** Turns a slider into a bar: the value is written on it (drag to change it, click to type it). */
+    inline void makeBar (juce::Slider& slider)
+    {
+        slider.setSliderStyle (juce::Slider::LinearBar);
+        slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 0, 0);  // The text fills the bar
+        slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     }
 
     /** Envelope times (0..maxSeconds): exponential control (see SourceHelpers::envelopeTimeFromProportion), shown in
