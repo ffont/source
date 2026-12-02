@@ -51,6 +51,19 @@ class TouchSafeSlider : public juce::Slider
 public:
     using juce::Slider::Slider;
 
+    /** JUCE creates the value box with the look and feel the slider has at that time, and doesn't create it again when
+        the slider is added to a component with another one (sliders created after the editor, e.g. modulator rows and
+        popups, would keep the default font): recreate it when the look and feel changes this way. */
+    void parentHierarchyChanged() override
+    {
+        juce::Slider::parentHierarchyChanged();
+        if (const void* current = &getLookAndFeel(); current != lastLookAndFeel)
+        {
+            lastLookAndFeel = current;
+            lookAndFeelChanged();
+        }
+    }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (! e.source.isTouch())
@@ -139,6 +152,7 @@ public:
     const std::vector<ModulationDot>& getModulationDots() const { return modulationDots; }
 
 private:
+    const void* lastLookAndFeel = nullptr;  // Only compared (see parentHierarchyChanged)
     std::vector<ModulationDot> modulationDots;
     enum class State { undecided, adjusting, ignored };
 
