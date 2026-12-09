@@ -127,7 +127,11 @@ public:
             expectEquals (filter ("pitch", true, "", "", ""), juce::String(), "Empty ranges are ignored");
             expectEquals (filter ("bpm", false, "120"), juce::String ("bpm:120"));
             expectEquals (filter ("loopable", false, "yes"), juce::String ("loopable:true"));
-            expectEquals (filter ("is_remix", false, "no"), juce::String ("is_remix:false"));
+            expectEquals (filter ("single_event", false, "no"), juce::String ("single_event:false"));
+            expectEquals (filter ("is_remix", false, "no"), juce::String(), "Fields that aren't offered are ignored");
+            expectEquals (filter ("tonality", false, "A# minor"), juce::String ("tonality:\"A# minor\""));
+            expectEquals (filter ("note_name", false, "C#4"), juce::String ("note_name:\"C#4\""));
+            expectEquals (filter ("type", false, "flac"), juce::String ("type:\"flac\""));
             expectEquals (filter ("loopable", true, "", "1", "2"), juce::String(), "Booleans need yes or no");
             expectEquals (filter ("category", false, "Sound effects"), juce::String ("category:\"Sound effects\""));
             expectEquals (filter ("tag", false, "metal \"hit\""), juce::String ("tag:\"metal hit\""), "Quotes are removed");

@@ -1,27 +1,13 @@
 name;type;group;description;min;max
-id;integer;Sound;Sound's unique Freesound ID;;
-name;string;Sound;Name the uploader gave the sound (matches words in the name);;
 tag;string;Sound;Tags of the sound (matches one tag);;
-description;string;Sound;Uploader's textual description (matches words in the description);;
 category;category;Sound;Top-level category of the Broad Sound Taxonomy (filled automatically if the uploader gave none);;
 subcategory;subcategory;Sound;Second-level category of the Broad Sound Taxonomy (best used together with category);;
 username;string;Sound;Username of the uploader;;
 pack;string;Sound;Name of the pack the sound belongs to (matches words in the name);;
-license;string;Sound;Creative Commons license: Attribution, Attribution NonCommercial or Creative Commons 0;;
 created;date;Sound;Upload date (e.g. 2024-01-01T00:00:00Z, or NOW-1YEAR);;
-is_geotagged;boolean;Sound;Whether the sound has geotag information;;
-is_remix;boolean;Sound;Whether the sound is a remix of another Freesound sound;;
-was_remixed;boolean;Sound;Whether the sound has remixes on Freesound;;
-is_explicit;boolean;Sound;Whether the sound is marked as explicit;;
-gen_ai_preference;string;Sound;Uploader's preference about the use of the sound for training generative AI models;;
-num_downloads;integer;Sound;Number of downloads;;
 avg_rating;numeric;Sound;Average rating (0 to 5);0;5
 num_ratings;integer;Sound;Number of ratings;;
-comment;string;Sound;Comments of the sound (matches words in the comments);;
-num_comments;integer;Sound;Number of comments;;
-md5;string;Sound;MD5 hash of the sound file;;
 type;string;File;Original file type: wav, aif, aiff, ogg, mp3, m4a or flac;;
-duration;numeric;File;Duration in seconds;;
 channels;integer;File;Number of channels;;
 samplerate;integer;File;Sample rate;;
 bitdepth;integer;File;Bit depth (not always reliable);;
