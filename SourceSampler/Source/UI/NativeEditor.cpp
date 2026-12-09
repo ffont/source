@@ -408,6 +408,9 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
 
     // Keyboard
     keyboard.setAvailableRange (0, 127);  // All MIDI notes (sounds can be mapped to any of them)
+   #if JUCE_IOS
+    keyboard.setBlackNoteLengthProportion (0.6f);  // More of the white keys below the black ones, for fingers
+   #endif
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffe8e8e8));
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff202020));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff606060));
@@ -1128,15 +1131,17 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
     b.removeFromTop (8);
 
    #if JUCE_IOS
-    const int keyboardHeight = 96;  // Bigger keys for touch
+    const int keyboardHeight = 140;  // Bigger keys for touch
+    const int keyboardLayoutRowHeight = 48;
    #else
     const int keyboardHeight = 64;
+    const int keyboardLayoutRowHeight = keyboardHeight / 2;
    #endif
     if (isKeyboardShown())
     {
         keyboard.setBounds (b.removeFromBottom (keyboardHeight));
         mappingEditor.setBounds (keyboard.getBounds());
-        keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardHeight / 2));  // Room for keys with several sounds (stacked bands)
+        keyboardLayoutRow.setBounds (b.removeFromBottom (keyboardLayoutRowHeight));  // Room for keys with several sounds (stacked bands)
         {
             // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
             // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
