@@ -1141,7 +1141,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
             // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
             // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
            #if JUCE_IOS
-            const float targetKeyWidth = 40.0f;  // Wide enough for fingers
+            const float targetKeyWidth = 56.0f;  // Wide enough for fingers
            #else
             const float targetKeyWidth = 18.0f;
            #endif
