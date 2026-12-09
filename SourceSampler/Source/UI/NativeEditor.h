@@ -16,6 +16,7 @@
 #include "PluginProcessor.h"
 #include "SourceLookAndFeel.h"
 #include "FreesoundLogo.h"
+#include "PressureKeyboard.h"
 #include "KeyboardLayoutRow.h"
 #include "KeyboardMappingEditor.h"
 #include "SoundListComponent.h"
@@ -202,7 +203,7 @@ private:
     std::unique_ptr<SettingsPanel> settingsPanel;  // MIDI settings, device settings (standalone app) and Link (iPad)
 
     // Keyboard
-    juce::MidiKeyboardComponent keyboard;
+    PressureKeyboard keyboard;  // Sliding a key up gives pressure (polyphonic aftertouch)
     KeyboardLayoutRow keyboardLayoutRow { keyboard };  // Sounds mapped to each key (with "Show layout")
     KeyboardMappingEditor mappingEditor { keyboard };  // Over the keyboard while the notes of a sound are edited
     std::vector<juce::BigInteger> lastNotesOfSounds;

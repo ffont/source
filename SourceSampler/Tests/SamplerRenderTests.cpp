@@ -648,6 +648,17 @@ public:
             noPressure.addEvent (juce::MidiMessage::channelPressureChange (1, 0), 0);
             f.render (noPressure, 1);
 
+            // Polyphonic aftertouch (as the on-screen keyboard sends it when a key is slid up) is the note's pressure
+            expectLessThan (TestUtils::rms (f.render (noteOn (60), 4)), 0.001f, "No aftertouch");
+            juce::MidiBuffer polyPressure;
+            polyPressure.addEvent (juce::MidiMessage::aftertouchChange (1, 60, 127), 0);
+            f.render (polyPressure, 2);
+            expectGreaterThan (TestUtils::rms (f.render ({}, 4)), loudNoMod * 0.8f, "Full aftertouch of the note");
+            f.synth.allNotesOff (0, false);
+            juce::MidiBuffer noPolyPressure;
+            noPolyPressure.addEvent (juce::MidiMessage::aftertouchChange (1, 60, 0), 0);
+            f.render (noPolyPressure, 1);
+
             // The mod wheel is its own modulator: it doesn't move pressure modulators
             juce::MidiBuffer wheelUp;
             wheelUp.addEvent (juce::MidiMessage::controllerEvent (1, 1, 127), 0);

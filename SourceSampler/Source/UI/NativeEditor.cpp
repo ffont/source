@@ -411,6 +411,7 @@ SourceNativeEditor::SourceNativeEditor (SourceSamplerAudioProcessor& p)
     keyboard.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffe8e8e8));
     keyboard.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff202020));
     keyboard.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff606060));
+    keyboard.onAftertouch = [this] (const juce::MidiMessage& message) { sourceSampler.addMidiFromEditor (message); };
     content.addAndMakeVisible (keyboard);
     content.addAndMakeVisible (keyboardLayoutRow);  // Sounds mapped to each key, always visible
     content.addChildComponent (mappingEditor);
@@ -1140,7 +1141,7 @@ void SourceNativeEditor::layoutContent (juce::Rectangle<int> bounds, bool portra
             // As many keys as fit with a comfortable key width (bigger on touch screens); the arrows scroll through all
             // the 128 notes, and the keyboard scrolls to the lowest mapped note when the mapping changes
            #if JUCE_IOS
-            const float targetKeyWidth = 30.0f;
+            const float targetKeyWidth = 40.0f;  // Wide enough for fingers
            #else
             const float targetKeyWidth = 18.0f;
            #endif

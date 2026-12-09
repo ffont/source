@@ -241,6 +241,8 @@ public:
         float playPosition = -1.0f;  // Relative position (0-1) in the sound being played
     };
     std::vector<VoiceInfo> getVoicesInfo();
+    /** MIDI from the UIs (message thread): the next audio block plays it. */
+    void addMidiFromEditor (const juce::MidiMessage& message);
     
     //==============================================================================
     // Tempo: synced LFOs use the Ableton Link tempo (iPad, when Link is on), the host's tempo (plugins, when the host
@@ -379,7 +381,6 @@ private:
     std::atomic<bool> isQuerying { false };
     juce::MidiBuffer midiFromEditor;  // Notes triggered from UIs, protected by midiFromEditorLock
     juce::SpinLock midiFromEditorLock;
-    void addMidiFromEditor (const juce::MidiMessage& message);
     std::atomic<int> lastReceivedMIDIControllerNumber { -1 };
     std::atomic<int> lastReceivedMIDINoteNumber { -1 };
     std::atomic<bool> midiMessagesPresentInLastStateReport { false };
