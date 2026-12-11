@@ -9,6 +9,7 @@
 */
 
 #include "PluginProcessor.h"
+#include "PushUI/SourcePushPage.h"
 #if SOURCE_WEB_UI
 #include "PluginEditor.h"
 #else
@@ -34,6 +35,7 @@ SourceSamplerAudioProcessor::SourceSamplerAudioProcessor()
 #endif
 {
     source.setTotalNumOutputChannels(getTotalNumOutputChannels());
+    pushUI = std::make_unique<shepherd::pushui::PushUIExtension> ([this] { return std::make_unique<SourcePushPage> (source); }, this);
     
     #if JUCE_IOS
     // iOS can kill the standalone app at any time without letting it save its state, so keep the session autosaved
@@ -279,4 +281,10 @@ void SourceSamplerAudioProcessor::setStateInformation (const void* data, int siz
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new SourceSamplerAudioProcessor();
+}
+
+void SourceSamplerAudioProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    if (pushUI != nullptr)
+        pushUI->trackPropertiesChanged (properties);
 }

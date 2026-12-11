@@ -31,6 +31,9 @@ controller, Python bindings): `elk_platform/`, `SourceShepherdPush2Controller/`,
 - `Source/helpers_source.h`: state builders and pure helpers (note layouts, MPE curves, modulator math, sync divisions).
 - `Source/SourceParameters.h` + `data_for_code_gen.csv` + `generate_code.py`: per-sound parameters are code-generated.
   To add/change one, edit the CSV and run `python generate_code.py -i` (it rewrites the "auto-generated code" blocks).
+- `Source/PushUI/`: SOURCE's page on the Push when it plays in Shepherd (`SourcePushPage.h`) and Shepherd's helper
+  for it (`client/ShepherdPushUI.h`, `PushUIProtocol.h`: copies of Shepherd's, MIT). See DEVELOPERS.md, "Page on the
+  Push in Shepherd".
 - `Source/UI/`: native editor. `NativeEditor` (header, tabs, General tab), `SoundEditorComponent` (sound parameters and
   the Modulators list with scopes and, below it, the MIDI CC mappings section), `SoundListComponent`, `SearchPanel` +
   `SoundMapComponent`, `FxPanel`, `SettingsPanel` (iPad: audio/MIDI and Link), `SourceLookAndFeel.h` (colours, cards,

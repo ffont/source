@@ -12,6 +12,7 @@
 
 #include <JuceHeader.h>
 #include "SourceSampler.h"
+#include "PushUI/client/ShepherdPushUI.h"
 #if SOURCE_LINK
 #include "SourceLink.h"
 #endif
@@ -64,6 +65,9 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
     
     SourceSampler source;
+
+    /** Shepherd (the Push 2/3 sequencer) gives the plugin's track name: SOURCE's page on the Push (PushUI/). */
+    void updateTrackProperties (const TrackProperties& properties) override;
     
     /** On-screen keyboard state (notes played from the editor's keyboard are merged into the MIDI input). */
     juce::MidiKeyboardState keyboardState;
@@ -79,6 +83,7 @@ public:
     #endif
 
 private:
+    std::unique_ptr<shepherd::pushui::PushUIExtension> pushUI;  // Made in the constructor (after source)
     // The macros as plugin parameters ("Macro 1" to "Macro 16", 0 to 1), for host automation. Changes from the host
     // are passed to the sampler (any thread), changes from the sampler update them (message thread).
     std::array<juce::AudioParameterFloat*, NUM_MACROS> macroParameters {};

@@ -69,6 +69,7 @@ SOURCE implements audio playback functionality which is common in many existing 
  * Modulation of some of the above parameters with LFOs, envelopes, steps, velocity, pressure (polyphonic aftertouch, channel pressure or MPE pressure), the mod wheel and MPE slide and glide
  * Control some of the above parameters with MIDI Control Change
 * Support for velocity layers and multi-sampled instruments
+* A page on the Push when it plays in [Shepherd](https://github.com/ffont/shepherd): select sounds, set their start, end and loop markers on their waveform and their parameters, with the modulation shown on the knobs
 * Get a *sound usage log* which lists the historic of sounds that have been used and can help in the Creative Commons attribution process
 
 Note that the most interesting bit of SOURCE is it's methods for interacting with Freesound. The audio engine itself is rather basic and, well, those experience music sampler developers might find it naive. I'm open to contributions if anyone with more experience implementing music samplers wants to help :)
@@ -250,6 +251,7 @@ SOURCE is released under the **GPLv3** open source software license (see [LICENS
 * [Simple-WebSocket-Server](https://gitlab.com/eidheim/Simple-WebSocket-Server), available under MIT license ([@a091e7c](https://gitlab.com/eidheim/Simple-WebSocket-Server/-/tree/a091e7cfb1587e3c0340bc7d2d850a4e44c03e11))
 * [Simple-Web-Server](https://gitlab.com/eidheim/Simple-Web-Server), available under MIT license ([@bdb1057](https://gitlab.com/eidheim/Simple-Web-Server/-/tree/bdb105712bc4cebc993de89b62e382b92102b347))
 * [shepherd](https://github.com/ffont/shepherd), available under GPLv3 license ([@9adc415](https://github.com/ffont/shepherd/commit/9adc4151105d3ecaaca2c3478fdb120484558e25))
+* Shepherd's helper for plugin pages on the Push (`Source/PushUI/client/ShepherdPushUI.h`, `Source/PushUI/PushUIProtocol.h`), available under MIT license
 * [signalsmith-stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch), available under MIT license ([@37db3a7](https://github.com/Signalsmith-Audio/signalsmith-stretch/commit/37db3a75a40ce1f8b596302a8277d7b41eeb1f5b))
 
 <br><br>

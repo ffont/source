@@ -493,6 +493,26 @@ The desktop standalone app (`Source/StandaloneApp.cpp`, built with `JUCE_USE_CUS
 
 The quick search card and the Search card show the Freesound logo (`FreesoundLogo.h`, `Resources/freesound_logo.svg`: the logo from the Freesound repository, in white).
 
+### Page on the Push in Shepherd
+
+When SOURCE plays in [Shepherd](https://github.com/ffont/shepherd) (as an instrument plugin), it has its own page on
+the Push (Shepherd's device page for the plugin): `Source/PushUI/SourcePushPage.h`. It is made with Shepherd's helper
+for plugin pages, `Source/PushUI/client/ShepherdPushUI.h` and `Source/PushUI/PushUIProtocol.h`, copied from
+Shepherd's `Shepherd/Source/push/pushui` (MIT; copy them again when Shepherd changes them; see Shepherd's guide
+"Plugin pages on the Push"). The processor has a `PushUIExtension`, and `updateTrackProperties` gives it the track
+properties, through which Shepherd says where it is (the plugin connects to Shepherd on 127.0.0.1).
+
+The page: the lower row selects the sound (the jog wheel too), the upper row the view. Wave shows the sound's
+waveform with its start, end and (in loop modes) loop markers, which knobs 1 to 4 move (Shift: finer), and the
+playheads of its voices; Playback, Pitch, Filter and Amplitude show those parameters, 8 at a time (Page left/right).
+Knobs show the values the modulators give their parameter in each voice, as dots, like the sound editor
+(`SourcePushPage::modulatedValues`). Parameters change through the same actions as the editor.
+
+In debug builds, `SOURCE_DEBUG_PUSH_FILES=<file>|<file>` (adds the files as sounds if the preset has none),
+`SOURCE_DEBUG_PUSH_VIEW=<0..4>` and `SOURCE_DEBUG_PUSH_PLAY=1` (loops and plays the first sound with LFOs on its
+cutoff and pan) help to check it with Shepherd's snapshots (`SHEPHERD_DEBUG_TRACK_INSTRUMENT=SourceSampler
+SHEPHERD_DEBUG_PUSH_PAGE=deviceui SHEPHERD_DEBUG_SNAPSHOT=<png>`, with the debug AU installed).
+
 ### Freesound login
 
 Logging in to Freesound (to download the original files of the sounds) uses OAuth2 (`Source/FreesoundAuth.h`): "Log in to Freesound..." opens the authorization page in the browser, Freesound shows a code after the user allows SOURCE, and the code pasted in SOURCE is exchanged for the tokens. It needs the client ID of the Freesound API application whose API key SOURCE uses (the key is the client secret): define `FREESOUND_CLIENT_ID` in `Source/api_key.h` or pass `-DSOURCE_FREESOUND_CLIENT_ID=...` to CMake (the release workflow reads the `FREESOUND_CLIENT_ID` repository secret). The application's redirect URI (in Freesound's API settings) must be `https://freesound.org/home/app_permissions/permission_granted/`, the page that shows the code. Builds without a client ID can't log in. The login lives only in the global settings file: saved sessions and plugin states (DAW projects) don't include the access token, and loading one keeps the current login (`SourceSampler::getStateToSave`).
