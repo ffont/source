@@ -9,7 +9,7 @@
 
     - The lower row: the sounds of the preset (in their colours); the jog
       wheel goes through them too (the lower row follows).
-    - The upper row: the view. Presets: turn the jog wheel to browse and press to load. Wave: the waveform of the sound, with its
+    - The upper row: the view. Presets opens Shepherd's list selector. Wave: the waveform of the sound, with its
       start, end and loop markers (knobs 1-4) and its playheads; Playback,
       Pitch, Filter, Amplitude: the sound's parameters in that group, 8 at a
       time (Page left / right for more).
@@ -46,8 +46,6 @@ public:
        #if JUCE_DEBUG
         setUpDebugHooks();
        #endif
-        if (view == presetView)
-            refreshPresets();
     }
 
     void closed() override
@@ -80,12 +78,6 @@ public:
         layout.usesPageButtons = true;
         layout.frameRate = 30;
 
-        if (view == presetView)
-        {
-            layout.regions = pu::regionBody;
-            return;
-        }
-
         // The knobs: the parameters shown (drawn by Shepherd, or by the page in the wave view)
         const auto names = knobParameters();
         const auto modulated = modulatedValues (sound);
@@ -112,26 +104,6 @@ public:
     void paint (juce::Graphics& g, shepherd::pushui::PushCanvas& canvas) override
     {
         namespace pu = shepherd::pushui;
-        if (view == presetView)
-        {
-            const int first = juce::jlimit (0, juce::jmax (0, presets.size() - 5), selectedPreset - 2);
-            for (int i = first; i < juce::jmin (first + 5, presets.size()); ++i)
-            {
-                const auto& preset = presets.getReference (i);
-                const auto area = juce::Rectangle<float> (8, 20.0f + 20.0f * (float) (i - first), 944, 20);
-                if (i == selectedPreset)
-                {
-                    g.setColour (canvas.colourOf (pu::roleControl));
-                    g.fillRect (area);
-                }
-                canvas.text (area.reduced (6, 0), juce::String (preset.slot).paddedLeft ('0', 3) + "   " + preset.name
-                             + (preset.slot == sampler.currentPresetIndex.get() ? "   (current)" : ""),
-                             15, pu::PushCanvas::role (i == selectedPreset ? pu::roleText : pu::roleDimText));
-            }
-            canvas.text ({ 8, 120, 944, 18 }, presets.isEmpty() ? "No saved presets" : "Turn jog wheel to browse, press to load",
-                         13, pu::PushCanvas::role (pu::roleDimText));
-            return;
-        }
         const auto sounds = getSounds();
         if (sounds.empty())
         {
@@ -241,22 +213,13 @@ public:
             return;
         if (row == pu::rowUpper && index < numViews)
         {
-            view = index;
-            page = 0;
-            if (view == presetView)
-                refreshPresets();
-        }
-        else if (view == presetView && row == pu::rowJogPress && ! presets.isEmpty())
-        {
-            const int slot = presets.getReference (selectedPreset).slot;
-            if (sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml").existsAsFile())
-            {
-                sampler.actionListenerCallback (SourceHelpers::serializeAction (ACTION_LOAD_PRESET, { juce::String (slot) }));
-                selectedSound = 0;
-                view = waveView;
-            }
+            if (index == presetView)
+                showPresets();
             else
-                refreshPresets();
+            {
+                view = index;
+                page = 0;
+            }
         }
         else if (row == pu::rowLower)
         {
@@ -267,49 +230,50 @@ public:
         else if (row == pu::rowPageLeft || row == pu::rowPageRight)
         {
             const int direction = row == pu::rowPageRight ? 1 : -1;
-            if (view == presetView)
-                movePreset (5 * direction);
-            else
-                page = juce::jlimit (0, numPages() - 1, page + direction);
+            page = juce::jlimit (0, numPages() - 1, page + direction);
         }
         repaint();
     }
 
     void jogTurned (int increment) override
     {
-        if (view == presetView)
-        {
-            movePreset (increment > 0 ? 1 : -1);
-            repaint();
-            return;
-        }
         selectedSound = juce::jlimit (0, juce::jmax (0, (int) getSounds().size() - 1), selectedSound + (increment > 0 ? 1 : -1));
+    }
+
+    void requestResult (int requestId, bool cancelled, int id, const juce::String&) override
+    {
+        if (requestId != presetRequest || cancelled || id < 1 || id > NUM_PRESET_SLOTS)
+            return;
+        const int slot = id - 1;
+        if (sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml").existsAsFile())
+        {
+            sampler.actionListenerCallback (SourceHelpers::serializeAction (ACTION_LOAD_PRESET, { juce::String (slot) }));
+            selectedSound = 0;
+            view = waveView;
+            page = 0;
+        }
+        else
+            notify ("That preset is unavailable");
     }
 
 private:
     enum { presetView, waveView, numViews = 6 };
-    struct Preset { int slot; juce::String name; };
-    juce::Array<Preset> presets;
-    int selectedPreset = 0;
+    static constexpr int presetRequest = 1;
 
-    void refreshPresets()
+    void showPresets()
     {
-        presets.clear();
-        selectedPreset = 0;
+        std::vector<MenuItem> items;
         for (int slot = 0; slot < NUM_PRESET_SLOTS; ++slot)
         {
             const auto file = sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml");
-            if (! file.existsAsFile())
-                continue;
-            if (slot == sampler.currentPresetIndex.get())
-                selectedPreset = presets.size();
-            presets.add (Preset { slot, SourceHelpers::readPresetNameFromFile (file) });
+            if (file.existsAsFile())
+                items.push_back ({ juce::String (slot).paddedLeft ('0', 3) + "   " + SourceHelpers::readPresetNameFromFile (file),
+                                   slot + 1, slot == sampler.currentPresetIndex.get() });
         }
-    }
-
-    void movePreset (int delta)
-    {
-        selectedPreset = juce::jlimit (0, juce::jmax (0, presets.size() - 1), selectedPreset + delta);
+        if (items.empty())
+            notify ("No saved presets");
+        else
+            showMenu (presetRequest, "SOURCE presets", items);
     }
 
     static constexpr const char* viewNames[numViews] = { "Presets", "Wave", "Playback", "Pitch", "Filter", "Amplitude" };
@@ -528,7 +492,10 @@ private:
                                                    and pan, and plays it (playheads and modulation on the page) */
     void setUpDebugHooks()
     {
-        view = juce::jlimit (0, numViews - 1, juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_VIEW", "1").getIntValue());
+        const int requestedView = juce::jlimit (0, numViews - 1, juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_VIEW", "1").getIntValue());
+        view = requestedView == presetView ? waveView : requestedView;
+        if (requestedView == presetView)
+            showPresets();
         const auto files = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_FILES", {}), "|", {});
         if (! files.isEmpty() && getSounds().empty())
             for (const auto& path : files)

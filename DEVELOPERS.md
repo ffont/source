@@ -502,9 +502,9 @@ Shepherd's `Shepherd/Source/push/pushui` (MIT; copy them again when Shepherd cha
 "Plugin pages on the Push"). The processor has a `PushUIExtension`, and `updateTrackProperties` gives it the track
 properties, through which Shepherd says where it is (the plugin connects to Shepherd on 127.0.0.1).
 
-The page: the lower row selects the sound (the jog wheel too), the upper row the view. Presets lists saved slots
-in numeric order. Turn the jog wheel or use Page left/right to browse, then press the wheel to load and return
-to Wave (the default view). Wave shows the sound's
+The lower row and jog wheel select sounds. The upper row selects the view. Presets opens Shepherd's list of
+saved slots in numeric order. Turn an encoder or the jog wheel to browse, then press Select or the jog wheel
+to load and return to Wave. Wave shows the sound's
 waveform with its start, end and (in loop modes) loop markers, which knobs 1 to 4 move (Shift: finer), and the
 playheads of its voices; Playback, Pitch, Filter and Amplitude show those parameters, 8 at a time (Page left/right).
 Knobs show the values the modulators give their parameter in each voice, as dots, like the sound editor
