@@ -502,14 +502,19 @@ Shepherd's `Shepherd/Source/push/pushui` (MIT; copy them again when Shepherd cha
 "Plugin pages on the Push"). The processor has a `PushUIExtension`, and `updateTrackProperties` gives it the track
 properties, through which Shepherd says where it is (the plugin connects to Shepherd on 127.0.0.1).
 
-The page: the lower row selects the sound (the jog wheel too), the upper row the view. Wave shows the sound's
+The page: the lower row selects the sound (the jog wheel too), the upper row the view. Presets lists saved slots
+in numeric order. Turn the jog wheel or use Page left/right to browse, then press the wheel to load and return
+to Wave (the default view). Wave shows the sound's
 waveform with its start, end and (in loop modes) loop markers, which knobs 1 to 4 move (Shift: finer), and the
 playheads of its voices; Playback, Pitch, Filter and Amplitude show those parameters, 8 at a time (Page left/right).
 Knobs show the values the modulators give their parameter in each voice, as dots, like the sound editor
 (`SourcePushPage::modulatedValues`). Parameters change through the same actions as the editor.
 
+Shepherd uses the host parameter order. Keep the macro IDs stable and their AU version hints increasing so
+JUCE exposes Macro 1 through Macro 16 in numeric order. Hosts that automate by index may need remapping.
+
 In debug builds, `SOURCE_DEBUG_PUSH_FILES=<file>|<file>` (adds the files as sounds if the preset has none),
-`SOURCE_DEBUG_PUSH_VIEW=<0..4>` and `SOURCE_DEBUG_PUSH_PLAY=1` (loops and plays the first sound with LFOs on its
+`SOURCE_DEBUG_PUSH_VIEW=<0..5>` (Presets, Wave, Playback, Pitch, Filter, Amplitude) and `SOURCE_DEBUG_PUSH_PLAY=1` (loops and plays the first sound with LFOs on its
 cutoff and pan) help to check it with Shepherd's snapshots (`SHEPHERD_DEBUG_TRACK_INSTRUMENT=SourceSampler
 SHEPHERD_DEBUG_PUSH_PAGE=deviceui SHEPHERD_DEBUG_SNAPSHOT=<png>`, with the debug AU installed).
 

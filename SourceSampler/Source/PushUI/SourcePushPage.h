@@ -9,7 +9,7 @@
 
     - The lower row: the sounds of the preset (in their colours); the jog
       wheel goes through them too (the lower row follows).
-    - The upper row: the view. Wave: the waveform of the sound, with its
+    - The upper row: the view. Presets: turn the jog wheel to browse and press to load. Wave: the waveform of the sound, with its
       start, end and loop markers (knobs 1-4) and its playheads; Playback,
       Pitch, Filter, Amplitude: the sound's parameters in that group, 8 at a
       time (Page left / right for more).
@@ -46,6 +46,8 @@ public:
        #if JUCE_DEBUG
         setUpDebugHooks();
        #endif
+        if (view == presetView)
+            refreshPresets();
     }
 
     void closed() override
@@ -61,7 +63,7 @@ public:
         selectedSound = juce::jlimit (0, juce::jmax (0, (int) sounds.size() - 1), selectedSound);
         const auto sound = sounds.empty() ? juce::ValueTree() : sounds[(size_t) selectedSound];
 
-        // Views on the upper row (buttons 2-6)
+        // Views on the upper row (buttons 2-7)
         for (int i = 0; i < numViews; ++i)
             layout.upperRow[i] = { viewNames[i], i == view ? 0xffffffffu : 0xff5a5a5au, i == view, false };
         // Sounds on the lower row (the bank of 8 with the selected one)
@@ -77,6 +79,12 @@ public:
         layout.usesJog = true;
         layout.usesPageButtons = true;
         layout.frameRate = 30;
+
+        if (view == presetView)
+        {
+            layout.regions = pu::regionBody;
+            return;
+        }
 
         // The knobs: the parameters shown (drawn by Shepherd, or by the page in the wave view)
         const auto names = knobParameters();
@@ -104,6 +112,26 @@ public:
     void paint (juce::Graphics& g, shepherd::pushui::PushCanvas& canvas) override
     {
         namespace pu = shepherd::pushui;
+        if (view == presetView)
+        {
+            const int first = juce::jlimit (0, juce::jmax (0, presets.size() - 5), selectedPreset - 2);
+            for (int i = first; i < juce::jmin (first + 5, presets.size()); ++i)
+            {
+                const auto& preset = presets.getReference (i);
+                const auto area = juce::Rectangle<float> (8, 20.0f + 20.0f * (float) (i - first), 944, 20);
+                if (i == selectedPreset)
+                {
+                    g.setColour (canvas.colourOf (pu::roleControl));
+                    g.fillRect (area);
+                }
+                canvas.text (area.reduced (6, 0), juce::String (preset.slot).paddedLeft ('0', 3) + "   " + preset.name
+                             + (preset.slot == sampler.currentPresetIndex.get() ? "   (current)" : ""),
+                             15, pu::PushCanvas::role (i == selectedPreset ? pu::roleText : pu::roleDimText));
+            }
+            canvas.text ({ 8, 120, 944, 18 }, presets.isEmpty() ? "No saved presets" : "Turn jog wheel to browse, press to load",
+                         13, pu::PushCanvas::role (pu::roleDimText));
+            return;
+        }
         const auto sounds = getSounds();
         if (sounds.empty())
         {
@@ -215,6 +243,20 @@ public:
         {
             view = index;
             page = 0;
+            if (view == presetView)
+                refreshPresets();
+        }
+        else if (view == presetView && row == pu::rowJogPress && ! presets.isEmpty())
+        {
+            const int slot = presets.getReference (selectedPreset).slot;
+            if (sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml").existsAsFile())
+            {
+                sampler.actionListenerCallback (SourceHelpers::serializeAction (ACTION_LOAD_PRESET, { juce::String (slot) }));
+                selectedSound = 0;
+                view = waveView;
+            }
+            else
+                refreshPresets();
         }
         else if (row == pu::rowLower)
         {
@@ -223,22 +265,60 @@ public:
                 selectedSound = sound;
         }
         else if (row == pu::rowPageLeft || row == pu::rowPageRight)
-            page = juce::jlimit (0, numPages() - 1, page + (row == pu::rowPageRight ? 1 : -1));
+        {
+            const int direction = row == pu::rowPageRight ? 1 : -1;
+            if (view == presetView)
+                movePreset (5 * direction);
+            else
+                page = juce::jlimit (0, numPages() - 1, page + direction);
+        }
+        repaint();
     }
 
     void jogTurned (int increment) override
     {
+        if (view == presetView)
+        {
+            movePreset (increment > 0 ? 1 : -1);
+            repaint();
+            return;
+        }
         selectedSound = juce::jlimit (0, juce::jmax (0, (int) getSounds().size() - 1), selectedSound + (increment > 0 ? 1 : -1));
     }
 
 private:
-    enum { waveView = 0, numViews = 5 };
-    static constexpr const char* viewNames[numViews] = { "Wave", "Playback", "Pitch", "Filter", "Amplitude" };
+    enum { presetView, waveView, numViews = 6 };
+    struct Preset { int slot; juce::String name; };
+    juce::Array<Preset> presets;
+    int selectedPreset = 0;
+
+    void refreshPresets()
+    {
+        presets.clear();
+        selectedPreset = 0;
+        for (int slot = 0; slot < NUM_PRESET_SLOTS; ++slot)
+        {
+            const auto file = sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml");
+            if (! file.existsAsFile())
+                continue;
+            if (slot == sampler.currentPresetIndex.get())
+                selectedPreset = presets.size();
+            presets.add (Preset { slot, SourceHelpers::readPresetNameFromFile (file) });
+        }
+    }
+
+    void movePreset (int delta)
+    {
+        selectedPreset = juce::jlimit (0, juce::jmax (0, presets.size() - 1), selectedPreset + delta);
+    }
+
+    static constexpr const char* viewNames[numViews] = { "Presets", "Wave", "Playback", "Pitch", "Filter", "Amplitude" };
 
     /** The parameters of each view (the wave view: the markers, then the playback settings next to them). */
     static const juce::StringArray& viewParameters (int v)
     {
         static const juce::StringArray views[numViews] = {
+            {},
             { "startPosition", "endPosition", "loopStartPosition", "loopEndPosition", "launchMode", "reverse", "loopXFadeNSamples", "pitch" },
             { "launchMode", "reverse", "noteMappingMode", "numSlices", "playheadPosition", "freezePlayheadSpeed", "loopXFadeNSamples", "timeStretch" },
             { "pitch", "pitchShift", "timeStretch", "pitchBendRangeUp", "pitchBendRangeDown", "midiChannel" },
@@ -443,12 +523,12 @@ private:
    #if JUCE_DEBUG
     /** Development helpers (debug builds; with Shepherd's SHEPHERD_DEBUG_PUSH_PAGE=deviceui and snapshots):
          SOURCE_DEBUG_PUSH_FILES=<audio file>|...  adds these files as sounds if the preset has none
-         SOURCE_DEBUG_PUSH_VIEW=<0..4>             shows that view (Wave, Playback, Pitch, Filter, Amplitude)
+         SOURCE_DEBUG_PUSH_VIEW=<0..5>             shows that view (Presets, Wave, Playback, Pitch, Filter, Amplitude)
          SOURCE_DEBUG_PUSH_PLAY=1                  loops the first sound (between 20% and 60%) with an LFO on its cutoff
                                                    and pan, and plays it (playheads and modulation on the page) */
     void setUpDebugHooks()
     {
-        view = juce::jlimit (0, numViews - 1, juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_VIEW", "0").getIntValue());
+        view = juce::jlimit (0, numViews - 1, juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_VIEW", "1").getIntValue());
         const auto files = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_FILES", {}), "|", {});
         if (! files.isEmpty() && getSounds().empty())
             for (const auto& path : files)

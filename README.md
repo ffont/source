@@ -69,7 +69,7 @@ SOURCE implements audio playback functionality which is common in many existing 
  * Modulation of some of the above parameters with LFOs, envelopes, steps, velocity, pressure (polyphonic aftertouch, channel pressure or MPE pressure), the mod wheel and MPE slide and glide
  * Control some of the above parameters with MIDI Control Change
 * Support for velocity layers and multi-sampled instruments
-* A page on the Push when it plays in [Shepherd](https://github.com/ffont/shepherd): select sounds, set their start, end and loop markers on their waveform and their parameters, with the modulation shown on the knobs
+* A page on the Push when it plays in [Shepherd](https://github.com/ffont/shepherd): select saved presets in Presets (turn the jog wheel to browse, press to load), select sounds, set their start, end and loop markers on their waveform and their parameters, with the modulation shown on the knobs
 * Get a *sound usage log* which lists the historic of sounds that have been used and can help in the Creative Commons attribution process
 
 Note that the most interesting bit of SOURCE is it's methods for interacting with Freesound. The audio engine itself is rather basic and, well, those experience music sampler developers might find it naive. I'm open to contributions if anyone with more experience implementing music samplers wants to help :)

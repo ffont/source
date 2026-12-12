@@ -57,10 +57,10 @@ SourceSamplerAudioProcessor::SourceSamplerAudioProcessor()
     #endif
 
     // Macros as plugin parameters (always the same 16, whatever the sounds: they are mapped to sound parameters in
-    // the preset)
+    // the preset). AU sorts by version hint, then hashed ID. Keep the IDs stable and expose numeric order.
     for (int i = 0; i < NUM_MACROS; ++i)
     {
-        auto parameter = std::make_unique<juce::AudioParameterFloat> (juce::ParameterID ("macro" + juce::String (i + 1), 1),
+        auto parameter = std::make_unique<juce::AudioParameterFloat> (juce::ParameterID ("macro" + juce::String (i + 1), i + 1),
                                                                       "Macro " + juce::String (i + 1), 0.0f, 1.0f, source.getMacroValue (i));
         macroParameters[(size_t) i] = parameter.get();
         parameter->addListener (this);
