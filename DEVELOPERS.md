@@ -502,9 +502,9 @@ Shepherd's `Shepherd/Source/push/pushui` (MIT; copy them again when Shepherd cha
 "Plugin pages on the Push"). The processor has a `PushUIExtension`, and `updateTrackProperties` gives it the track
 properties, through which Shepherd says where it is (the plugin connects to Shepherd on 127.0.0.1).
 
-The lower row and jog wheel select sounds. The upper row selects the view. Presets opens Shepherd's list of
-saved slots in numeric order. Turn an encoder or the jog wheel to browse, then press Select or the jog wheel
-to load and return to Wave. Wave shows the sound's
+The lower row and jog wheel select sounds. The upper row selects the view. Shepherd owns the Presets
+button and lists saved slots in program order. Turn an encoder or the jog wheel to browse, then press
+Select or the jog wheel to load and return to Wave. Wave shows the sound's
 waveform with its start, end and (in loop modes) loop markers, which knobs 1 to 4 move (Shift: finer), and the
 playheads of its voices; Playback, Pitch, Filter and Amplitude show those parameters, 8 at a time (Page left/right).
 Knobs show the values the modulators give their parameter in each voice, as dots, like the sound editor
@@ -514,7 +514,7 @@ Shepherd uses the host parameter order. Keep the macro IDs stable and their AU v
 JUCE exposes Macro 1 through Macro 16 in numeric order. Hosts that automate by index may need remapping.
 
 In debug builds, `SOURCE_DEBUG_PUSH_FILES=<file>|<file>` (adds the files as sounds if the preset has none),
-`SOURCE_DEBUG_PUSH_VIEW=<0..5>` (Presets, Wave, Playback, Pitch, Filter, Amplitude) and `SOURCE_DEBUG_PUSH_PLAY=1` (loops and plays the first sound with LFOs on its
+`SOURCE_DEBUG_PUSH_VIEW=<1..5>` (Wave, Playback, Pitch, Filter, Amplitude) and `SOURCE_DEBUG_PUSH_PLAY=1` (loops and plays the first sound with LFOs on its
 cutoff and pan) help to check it with Shepherd's snapshots (`SHEPHERD_DEBUG_TRACK_INSTRUMENT=SourceSampler
 SHEPHERD_DEBUG_PUSH_PAGE=deviceui SHEPHERD_DEBUG_SNAPSHOT=<png>`, with the debug AU installed).
 

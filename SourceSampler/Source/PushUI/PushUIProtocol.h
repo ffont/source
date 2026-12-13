@@ -333,7 +333,7 @@ enum Field : uint16_t
 
     // Layout
     fKnobs = 50, fUpperRow, fLowerRow, fRegions, fUsesLowerRow, fUsesPads, fUsesJog, fUsesPageButtons, fFrameRate, fPads,
-    fLists,
+    fLists, fUnusedProgramName,
 
     // Knobs and buttons
     fTitle = 80, fValueText, fValue, fParameter, fColour, fBipolar, fRound, fLabel, fHighlighted, fPulse, fParameterName, fModulation,
@@ -520,11 +520,12 @@ struct ListDeclaration
 struct Layout
 {
     Knob knobs[8];
-    Button upperRow[7];        // Upper row buttons 2..8 (button 1 is Back)
+    Button upperRow[7];        // Indices 1..6 are buttons 3..8. Index 0 is reserved for Presets.
     Button lowerRow[8];
     uint32_t regions = 0;      // Or of Region: what the display list draws instead of Shepherd
     bool usesLowerRow = true;  // False: the lower row selects tracks, the display shows their names
     bool usesPads = false, usesJog = false, usesPageButtons = false;
+    std::string unusedProgramName;  // Host program name used for unused slots.
     int frameRate = 30;        // 1..30
     uint32_t pads[64] = {};    // If usesPads: their colours (rows from the top)
     std::vector<ListDeclaration> lists;
@@ -538,6 +539,8 @@ struct Layout
         Object o;
         o.set (fKnobs, k).set (fUpperRow, u).set (fLowerRow, l).set (fRegions, regions).set (fUsesLowerRow, usesLowerRow)
          .set (fUsesPads, usesPads).set (fUsesJog, usesJog).set (fUsesPageButtons, usesPageButtons).set (fFrameRate, frameRate);
+        if (! unusedProgramName.empty())
+            o.set (fUnusedProgramName, unusedProgramName);
         if (usesPads)
         {
             for (auto c : pads) p.emplace_back ((int64_t) c);
@@ -563,6 +566,7 @@ struct Layout
         layout.regions = (uint32_t) o.getInt (fRegions);
         layout.usesLowerRow = o.getBool (fUsesLowerRow, true);
         layout.usesPads = o.getBool (fUsesPads);
+        layout.unusedProgramName = o.getString (fUnusedProgramName);
         layout.usesJog = o.getBool (fUsesJog);
         layout.usesPageButtons = o.getBool (fUsesPageButtons);
         for (const auto& d : o.getList (fLists))

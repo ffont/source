@@ -444,7 +444,7 @@ public:
     /** The knobs, buttons, the regions the page draws and its options. */
     virtual void getLayout (Layout& layout) = 0;
     /** Draws the display (960 x 160: the regions the page draws, and the body over the knobs Shepherd draws). The
-        upper row's first part (Back) is drawn by Shepherd over it. */
+        upper row's first two parts (Back and Presets) are drawn by Shepherd over it. */
     virtual void paint (juce::Graphics& /*g*/, PushCanvas& /*canvas*/) {}
 
     virtual void opened() {}
@@ -452,7 +452,7 @@ public:
     /** A knob without a parameter turned (with parameters, Shepherd changes the parameter). */
     virtual void knobTurned (int /*knob*/, int /*increment*/, uint32_t /*modifiers*/) {}
     virtual void knobTouched (int /*knob*/, bool /*touched*/) {}
-    /** A button (row: Row; upper row 0..6 are buttons 2..8). */
+    /** A button (row: Row; upper row indices 1..6 are buttons 3..8). */
     virtual void buttonPressed (int /*row*/, int /*index*/, bool /*pressed*/, uint32_t /*modifiers*/) {}
     virtual void jogTurned (int /*increment*/) {}
     virtual void padPressed (int /*column*/, int /*row*/, int /*velocity*/, bool /*pressed*/) {}

@@ -147,7 +147,12 @@ void SourceSamplerAudioProcessor::setCurrentProgram (int index)
 
 const juce::String SourceSamplerAudioProcessor::getProgramName (int index)
 {
-    return source.getPresetNameByIndex(index);
+    const auto name = source.getPresetNameByIndex(index);
+    if (name.trim().isNotEmpty())
+        return name;
+    if (source.getPresetFilePath(source.getPresetFilenameByIndex(index)).existsAsFile())
+        return "Preset " + juce::String(index).paddedLeft('0', 3);
+    return SourcePushPage::unusedProgramName;
 }
 
 void SourceSamplerAudioProcessor::changeProgramName (int index, const juce::String& newName)

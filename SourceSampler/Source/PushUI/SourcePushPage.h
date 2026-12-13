@@ -9,7 +9,7 @@
 
     - The lower row: the sounds of the preset (in their colours); the jog
       wheel goes through them too (the lower row follows).
-    - The upper row: the view. Presets opens Shepherd's list selector. Wave: the waveform of the sound, with its
+    - The upper row: the view. Shepherd handles Presets. Wave: the waveform of the sound, with its
       start, end and loop markers (knobs 1-4) and its playheads; Playback,
       Pitch, Filter, Amplitude: the sound's parameters in that group, 8 at a
       time (Page left / right for more).
@@ -38,6 +38,7 @@ public:
     ~SourcePushPage() override { sampler.state.removeListener (this); }
 
     juce::String getName() override { return "SOURCE"; }
+    static constexpr auto unusedProgramName = "Empty SOURCE preset slot";
 
     void opened() override
     {
@@ -61,8 +62,9 @@ public:
         selectedSound = juce::jlimit (0, juce::jmax (0, (int) sounds.size() - 1), selectedSound);
         const auto sound = sounds.empty() ? juce::ValueTree() : sounds[(size_t) selectedSound];
 
-        // Views on the upper row (buttons 2-7)
-        for (int i = 0; i < numViews; ++i)
+        // Views on the upper row (buttons 3-7).
+        layout.unusedProgramName = unusedProgramName;
+        for (int i = waveView; i < numViews; ++i)
             layout.upperRow[i] = { viewNames[i], i == view ? 0xffffffffu : 0xff5a5a5au, i == view, false };
         // Sounds on the lower row (the bank of 8 with the selected one)
         const int first = (selectedSound / 8) * 8;
@@ -211,15 +213,10 @@ public:
         namespace pu = shepherd::pushui;
         if (! pressed)
             return;
-        if (row == pu::rowUpper && index < numViews)
+        if (row == pu::rowUpper && index >= waveView && index < numViews)
         {
-            if (index == presetView)
-                showPresets();
-            else
-            {
-                view = index;
-                page = 0;
-            }
+            view = index;
+            page = 0;
         }
         else if (row == pu::rowLower)
         {
@@ -240,43 +237,9 @@ public:
         selectedSound = juce::jlimit (0, juce::jmax (0, (int) getSounds().size() - 1), selectedSound + (increment > 0 ? 1 : -1));
     }
 
-    void requestResult (int requestId, bool cancelled, int id, const juce::String&) override
-    {
-        if (requestId != presetRequest || cancelled || id < 1 || id > NUM_PRESET_SLOTS)
-            return;
-        const int slot = id - 1;
-        if (sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml").existsAsFile())
-        {
-            sampler.actionListenerCallback (SourceHelpers::serializeAction (ACTION_LOAD_PRESET, { juce::String (slot) }));
-            selectedSound = 0;
-            view = waveView;
-            page = 0;
-        }
-        else
-            notify ("That preset is unavailable");
-    }
-
 private:
-    enum { presetView, waveView, numViews = 6 };
-    static constexpr int presetRequest = 1;
-
-    void showPresets()
-    {
-        std::vector<MenuItem> items;
-        for (int slot = 0; slot < NUM_PRESET_SLOTS; ++slot)
-        {
-            const auto file = sampler.presetFilesLocation.getChildFile (juce::String (slot) + ".xml");
-            if (file.existsAsFile())
-                items.push_back ({ juce::String (slot).paddedLeft ('0', 3) + "   " + SourceHelpers::readPresetNameFromFile (file),
-                                   slot + 1, slot == sampler.currentPresetIndex.get() });
-        }
-        if (items.empty())
-            notify ("No saved presets");
-        else
-            showMenu (presetRequest, "SOURCE presets", items);
-    }
-
-    static constexpr const char* viewNames[numViews] = { "Presets", "Wave", "Playback", "Pitch", "Filter", "Amplitude" };
+    enum { waveView = 1, numViews = 6 };
+    static constexpr const char* viewNames[numViews] = { "", "Wave", "Playback", "Pitch", "Filter", "Amplitude" };
 
     /** The parameters of each view (the wave view: the markers, then the playback settings next to them). */
     static const juce::StringArray& viewParameters (int v)
@@ -487,15 +450,12 @@ private:
    #if JUCE_DEBUG
     /** Development helpers (debug builds; with Shepherd's SHEPHERD_DEBUG_PUSH_PAGE=deviceui and snapshots):
          SOURCE_DEBUG_PUSH_FILES=<audio file>|...  adds these files as sounds if the preset has none
-         SOURCE_DEBUG_PUSH_VIEW=<0..5>             shows that view (Presets, Wave, Playback, Pitch, Filter, Amplitude)
+         SOURCE_DEBUG_PUSH_VIEW=<1..5>             shows that view (Wave, Playback, Pitch, Filter, Amplitude)
          SOURCE_DEBUG_PUSH_PLAY=1                  loops the first sound (between 20% and 60%) with an LFO on its cutoff
                                                    and pan, and plays it (playheads and modulation on the page) */
     void setUpDebugHooks()
     {
-        const int requestedView = juce::jlimit (0, numViews - 1, juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_VIEW", "1").getIntValue());
-        view = requestedView == presetView ? waveView : requestedView;
-        if (requestedView == presetView)
-            showPresets();
+        view = juce::jlimit ((int) waveView, numViews - 1, juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_VIEW", "1").getIntValue());
         const auto files = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("SOURCE_DEBUG_PUSH_FILES", {}), "|", {});
         if (! files.isEmpty() && getSounds().empty())
             for (const auto& path : files)
@@ -544,7 +504,16 @@ private:
     }
 
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { stateChanged = true; }
-    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { stateChanged = true; }
+    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& child) override
+    {
+        stateChanged = true;
+        if (child.hasType (SourceIDs::PRESET))
+        {
+            selectedSound = 0;
+            view = waveView;
+            page = 0;
+        }
+    }
     void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { stateChanged = true; }
     void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override { stateChanged = true; }
 
