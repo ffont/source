@@ -386,17 +386,25 @@ juce::String SourceSampler::getPresetFilenameByIndex(int index)
 juce::String SourceSampler::getPresetNameByIndex(int index)
 {
     juce::File location = getPresetFilePath(getPresetFilenameByIndex(index));
-    if (location.existsAsFile()){
+    if (!location.existsAsFile())
+        return {};
+    // Parsing the file each time is slow (hosts ask for all the names often), so read it again only if it changed
+    const auto modified = location.getLastModificationTime();
+    const auto size = location.getSize();
+    const juce::ScopedLock lock(presetNameCacheLock);
+    auto& cached = presetNameCache[location.getFullPathName()];
+    if (cached.size != size || cached.modified != modified){
+        cached = { modified, size, {} };
         juce::XmlDocument xmlDocument (location);
         std::unique_ptr<juce::XmlElement> xmlState = xmlDocument.getDocumentElement();
         if (xmlState.get() != nullptr){
             juce::ValueTree state = juce::ValueTree::fromXml(*xmlState.get());
             if (state.hasProperty(SourceIDs::name)){
-                return state.getProperty(SourceIDs::name).toString();
+                cached.name = state.getProperty(SourceIDs::name).toString();
             }
         }
     }
-    return {};
+    return cached.name;
 }
 
 void SourceSampler::renamePreset(int index, const juce::String& newName)

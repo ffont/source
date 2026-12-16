@@ -13,6 +13,7 @@
 #include <JuceHeader.h>
 #include "FreesoundAuth.h"
 #include <array>
+#include <map>
 #include "helpers_source.h"
 #include "FreesoundAPI.h"
 #include "FreesoundSearch.h"
@@ -56,6 +57,10 @@ public:
     //==============================================================================
     juce::String getPresetFilenameByIndex(int index);
     juce::String getPresetNameByIndex(int index);
+    // Preset names by file (hosts ask for them often: getProgramName), read again when the file changes
+    struct CachedPresetName { juce::Time modified; juce::int64 size = -1; juce::String name; };
+    std::map<juce::String, CachedPresetName> presetNameCache;
+    juce::CriticalSection presetNameCacheLock;
     void renamePreset(int index, const juce::String& newName);
     juce::CachedValue<int> currentPresetIndex;
     int latestLoadedPreset = 0; // Only used in ELK builds to re-load the last preset that was loaded (in previous runs included)
