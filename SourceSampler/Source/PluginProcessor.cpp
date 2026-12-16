@@ -136,7 +136,9 @@ int SourceSamplerAudioProcessor::getNumPrograms()
 
 int SourceSamplerAudioProcessor::getCurrentProgram()
 {
-    return source.currentPresetIndex;
+    // Always a valid index: the AUv3 wrapper uses it to index its factory presets, and -1 (no preset loaded from a slot)
+    // made the extension crash when a host asked for the current preset
+    return juce::jlimit(0, getNumPrograms() - 1, (int) source.currentPresetIndex);
 }
 
 void SourceSamplerAudioProcessor::setCurrentProgram (int index)
